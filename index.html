@@ -1,0 +1,557 @@
+<!doctype html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="대휘 님의 오늘 일정·부업·학습·업무 현황을 한눈에 보는 현황판 (2026-12-01 기준)">
+<title>대휘 님 현황판 · 2026-12-01</title>
+<style>
+  :root{
+    --bg:#f2f5fa;
+    --bg-grad:radial-gradient(1200px 600px at 85% -10%, #dbe7ff 0%, rgba(219,231,255,0) 60%);
+    --surface:#ffffff;
+    --surface-2:#f7f9fd;
+    --text:#121722;
+    --text-2:#3c4658;
+    --muted:#6d7789;
+    --border:#e3e8f2;
+    --shadow:0 10px 30px rgba(23,42,84,.07);
+    --accent:#3f6dff;
+    --accent-soft:#e8efff;
+    --done:#12915f;      --done-bg:#e4f6ee;
+    --doing:#2563eb;     --doing-bg:#e6eeff;
+    --wait:#b7791f;      --wait-bg:#fdf3e0;
+    --today:#d2457a;     --today-bg:#fdeaf1;
+    --ring:rgba(63,109,255,.18);
+  }
+  html[data-theme="dark"]{
+    --bg:#0c0f16;
+    --bg-grad:radial-gradient(1200px 600px at 85% -10%, #1a2a4d 0%, rgba(26,42,77,0) 60%);
+    --surface:#151a24;
+    --surface-2:#1b212c;
+    --text:#e9eef8;
+    --text-2:#c3ccdd;
+    --muted:#8f9bb1;
+    --border:#252d3b;
+    --shadow:0 12px 34px rgba(0,0,0,.45);
+    --accent:#7ea1ff;
+    --accent-soft:#1e2a45;
+    --done:#4bd39b;      --done-bg:#14332a;
+    --doing:#82a9ff;     --doing-bg:#182744;
+    --wait:#f0c070;      --wait-bg:#33290f;
+    --today:#ff92b8;     --today-bg:#3a1a27;
+    --ring:rgba(126,161,255,.22);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    word-break:keep-all;
+    overflow-wrap:break-word;
+    background:var(--bg);
+    background-image:var(--bg-grad);
+    color:var(--text);
+    font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic","Segoe UI",system-ui,-apple-system,sans-serif;
+    font-size:15px;
+    line-height:1.55;
+    -webkit-font-smoothing:antialiased;
+    letter-spacing:-.01em;
+    padding-bottom:40px;
+  }
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+
+  /* ---------- Header ---------- */
+  .topbar{
+    position:sticky;top:0;z-index:20;
+    display:flex;align-items:center;justify-content:space-between;gap:16px;
+    padding:14px clamp(16px,4vw,40px);
+    background:color-mix(in srgb, var(--surface) 82%, transparent);
+    backdrop-filter:saturate(160%) blur(12px);
+    -webkit-backdrop-filter:saturate(160%) blur(12px);
+    border-bottom:1px solid var(--border);
+  }
+  .brand{display:flex;align-items:center;gap:12px;min-width:0}
+  .logo{
+    width:38px;height:38px;flex:0 0 38px;border-radius:12px;
+    display:grid;place-items:center;font-size:19px;
+    background:var(--accent-soft);border:1px solid var(--border);
+  }
+  .brand h1{margin:0;font-size:17px;font-weight:800;letter-spacing:-.02em}
+  .brand .sub{margin:1px 0 0;font-size:12.5px;color:var(--muted);font-weight:500}
+  .tools{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+  .icon-btn{
+    display:inline-flex;align-items:center;gap:7px;
+    height:36px;padding:0 13px;border-radius:999px;cursor:pointer;
+    font:inherit;font-size:13px;font-weight:650;color:var(--text-2);
+    background:var(--surface-2);border:1px solid var(--border);
+    transition:transform .12s ease, background .15s ease, border-color .15s ease;
+  }
+  .icon-btn:hover{background:var(--accent-soft);border-color:var(--ring)}
+  .icon-btn:active{transform:scale(.96)}
+  .icon-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+  /* ---------- Layout ---------- */
+  main{max-width:1180px;margin:0 auto;padding:clamp(18px,3vw,30px) clamp(16px,4vw,40px)}
+  .card{
+    background:var(--surface);border:1px solid var(--border);
+    border-radius:18px;box-shadow:var(--shadow);
+  }
+
+  /* ---------- Hero ---------- */
+  .hero{
+    display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;
+    margin-bottom:16px;
+  }
+  .hero-main{padding:clamp(18px,2.6vw,26px);position:relative;overflow:hidden;isolation:isolate}
+  .hero-main::after{
+    content:"";position:absolute;right:-80px;top:-80px;width:200px;height:200px;border-radius:50%;
+    background:var(--accent-soft);opacity:.6;pointer-events:none;z-index:0;
+  }
+  .hero-main > *{position:relative;z-index:1}
+  .eyebrow{
+    display:inline-flex;align-items:center;gap:7px;
+    font-size:12px;font-weight:750;color:var(--accent);
+    background:var(--accent-soft);border:1px solid var(--ring);
+    padding:4px 10px;border-radius:999px;
+  }
+  .hero-main h2{margin:12px 0 4px;font-size:clamp(20px,2.4vw,26px);line-height:1.3;letter-spacing:-.03em}
+  .hero-main .lead{margin:0 0 14px;color:var(--muted);font-size:13.5px}
+  .today-list{list-style:none;margin:0;padding:0;display:grid;gap:9px;position:relative;z-index:1}
+  .today-list li{
+    display:flex;align-items:flex-start;gap:10px;
+    font-size:14px;color:var(--text-2);
+  }
+  .today-list .dot{
+    flex:0 0 7px;width:7px;height:7px;margin-top:8px;border-radius:50%;background:var(--accent)
+  }
+  .today-list li.hot .dot{background:var(--today)}
+  .today-list b{color:var(--text);font-weight:720}
+  .weather{
+    display:inline-flex;align-items:center;gap:6px;margin-top:14px;
+    font-size:12.5px;font-weight:650;color:var(--wait);background:var(--wait-bg);
+    border:1px solid color-mix(in srgb,var(--wait) 26%, transparent);
+    padding:5px 11px;border-radius:999px;
+  }
+
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .stat{
+    padding:16px 16px 14px;border-radius:18px;background:var(--surface);
+    border:1px solid var(--border);box-shadow:var(--shadow);
+    display:flex;flex-direction:column;justify-content:center;gap:4px;
+  }
+  .stat .k{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.02em}
+  .stat .v{font-size:30px;font-weight:820;letter-spacing:-.03em;line-height:1.1}
+  .stat.done .v{color:var(--done)} .stat.doing .v{color:var(--doing)}
+  .stat.wait .v{color:var(--wait)} .stat.total .v{color:var(--text)}
+
+  /* ---------- Timeline ---------- */
+  .timeline{padding:18px 20px 20px;margin-bottom:16px}
+  .sec-head{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+  .sec-head h2{margin:0;font-size:15.5px;font-weight:800;letter-spacing:-.02em}
+  .sec-head .hint{margin-left:auto;font-size:12px;color:var(--muted);font-weight:600}
+  .tl{
+    display:flex;gap:0;overflow-x:auto;padding:14px 2px 6px;
+    scrollbar-width:thin;
+  }
+  .tl-item{
+    position:relative;flex:1 0 120px;padding:0 14px 0 0;min-width:120px;
+  }
+  .tl-item::before{
+    content:"";position:absolute;left:0;right:0;top:7px;height:2px;background:var(--border);
+  }
+  .tl-item:first-child::before{left:0}
+  .tl-item .p{
+    position:relative;z-index:1;width:16px;height:16px;border-radius:50%;
+    background:var(--surface);border:2px solid var(--border);margin-bottom:9px;
+  }
+  .tl-item.past .p{background:var(--done);border-color:var(--done)}
+  .tl-item.now .p{background:var(--today);border-color:var(--today);box-shadow:0 0 0 5px var(--today-bg)}
+  .tl-item .t{font-size:12px;font-weight:800;color:var(--text-2);font-variant-numeric:tabular-nums}
+  .tl-item .l{font-size:12.5px;color:var(--muted);line-height:1.35;margin-top:2px}
+  .tl-item.now .t{color:var(--today)}
+
+  /* ---------- Filters ---------- */
+  .filters{
+    display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+    margin:0 0 16px;
+  }
+  .chip{
+    font:inherit;font-size:13.5px;font-weight:700;cursor:pointer;
+    padding:9px 16px;border-radius:999px;color:var(--text-2);
+    background:var(--surface);border:1px solid var(--border);
+    box-shadow:var(--shadow);transition:all .15s ease;
+  }
+  .chip .n{font-size:11.5px;color:var(--muted);margin-left:6px;font-weight:700}
+  .chip:hover{border-color:var(--ring);color:var(--text)}
+  .chip[aria-pressed="true"]{
+    background:var(--accent);border-color:var(--accent);color:#fff;
+    box-shadow:0 8px 20px var(--ring);
+  }
+  .chip[aria-pressed="true"] .n{color:rgba(255,255,255,.8)}
+  html[data-theme="dark"] .chip[aria-pressed="true"]{color:#08101f}
+
+  /* ---------- Board ---------- */
+  .board{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+  .panel{padding:18px 18px 8px;display:flex;flex-direction:column}
+  .panel .ph{display:flex;align-items:flex-start;gap:11px;margin-bottom:12px}
+  .panel .ico{
+    width:34px;height:34px;flex:0 0 34px;border-radius:11px;display:grid;place-items:center;
+    font-size:17px;background:var(--accent-soft);border:1px solid var(--border);
+  }
+  .panel h3{margin:0;font-size:14.5px;font-weight:800;letter-spacing:-.02em}
+  .panel .pd{margin:2px 0 0;font-size:12.5px;color:var(--muted)}
+  .items{list-style:none;margin:0;padding:0}
+  .item{
+    padding:13px 2px 13px 12px;border-top:1px solid var(--border);
+    position:relative;display:grid;gap:5px;
+  }
+  .item::before{
+    content:"";position:absolute;left:0;top:16px;bottom:16px;width:3px;border-radius:3px;
+    background:var(--border);
+  }
+  .item[data-cat="today"]::before{background:var(--today)}
+  .item[data-cat="side"]::before{background:#8b5cf6}
+  .item[data-cat="study"]::before{background:var(--doing)}
+  .item[data-cat="work"]::before{background:var(--done)}
+  .item .row{display:flex;align-items:flex-start;gap:9px;justify-content:space-between}
+  .item .title{font-size:13.8px;font-weight:720;color:var(--text);line-height:1.4}
+  .item .desc{font-size:12.6px;color:var(--muted);line-height:1.5}
+  .item .meta{
+    display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;
+    font-size:11.8px;color:var(--muted);font-weight:600;margin-top:1px;
+  }
+  .item .meta .lnk{font-weight:700}
+  .badge{
+    flex:0 0 auto;font-size:11.5px;font-weight:800;letter-spacing:-.01em;
+    padding:3px 9px;border-radius:999px;white-space:nowrap;margin-top:1px;
+  }
+  .badge.done{color:var(--done);background:var(--done-bg)}
+  .badge.doing{color:var(--doing);background:var(--doing-bg)}
+  .badge.wait{color:var(--wait);background:var(--wait-bg)}
+
+  .bar{height:6px;border-radius:999px;background:var(--surface-2);border:1px solid var(--border);overflow:hidden;margin-top:6px}
+  .bar > i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--accent),#8b5cf6)}
+  .bar.done > i{background:linear-gradient(90deg,var(--done),#4bd39b)}
+
+  .empty{
+    grid-column:1/-1;padding:40px 20px;text-align:center;color:var(--muted);
+    font-size:14px;background:var(--surface);border:1px dashed var(--border);border-radius:18px;
+  }
+  .foot{
+    margin:22px 2px 0;font-size:12px;color:var(--muted);line-height:1.7;
+  }
+  .foot .note{
+    display:inline-block;margin-bottom:6px;font-weight:700;color:var(--text-2);
+  }
+
+  @media (max-width:900px){
+    .hero{grid-template-columns:1fr}
+    .board{grid-template-columns:1fr}
+    .stats{grid-template-columns:repeat(4,1fr)}
+    .stat .v{font-size:22px}
+  }
+  @media (max-width:560px){
+    body{font-size:14.5px}
+    .topbar{padding:11px 14px}
+    .brand h1{font-size:15.5px}
+    .brand .sub{font-size:11.5px}
+    .logo{width:34px;height:34px;flex-basis:34px;font-size:17px}
+    .icon-btn{height:34px;padding:0 11px;font-size:12.5px}
+    .icon-btn .txt{display:none}
+    .stats{grid-template-columns:1fr 1fr}
+    .chip{padding:8px 13px;font-size:12.8px}
+    .chip .n{display:none}
+    .item .title{font-size:13.4px}
+  }
+  @media print{
+    .topbar,.filters,.tools{display:none}
+    body{background:#fff}
+    .card,.stat{box-shadow:none}
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">📊</span>
+    <div>
+      <h1>대휘 님 현황판</h1>
+      <p class="sub">2026년 12월 1일 화요일 · 최신 반영</p>
+    </div>
+  </div>
+  <div class="tools">
+    <button class="icon-btn" id="themeBtn" type="button" aria-label="테마 전환">
+      <span id="themeIcon" aria-hidden="true">🌙</span><span class="txt" id="themeTxt">다크</span>
+    </button>
+  </div>
+</header>
+
+<main>
+
+  <!-- 오늘 요약 -->
+  <section class="hero" aria-label="오늘의 핵심">
+    <div class="hero-main card">
+      <span class="eyebrow">TODAY · 12/1 화</span>
+      <h2>오늘은 교육 담당 + 카드 정리 + 아이들 학원</h2>
+      <p class="lead">사내 시스템 사용법 교육(2차)을 맡는 날입니다. 틈새에 카드 정리와 둘째 아이 검진 확인을 끝내 두면 좋습니다.</p>
+      <ul class="today-list">
+        <li class="hot"><span class="dot"></span><span><b>사내 시스템 사용법 교육 (2차)</b> — 종일, 담당</span></li>
+        <li><span class="dot"></span><span><b>15:50 아이들 학원</b> · <b>17:00 피아노</b></span></li>
+        <li><span class="dot"></span><span><b>카드 해지 정리</b> — 오늘 처리</span></li>
+        <li><span class="dot"></span><span><b>둘째 아이 영유아검진</b> 확인 필요</span></li>
+      </ul>
+      <span class="weather">🌤 수도권 남부 11~12℃ · 미세먼지 나쁨</span>
+    </div>
+
+    <div class="stats" aria-label="진행 현황 요약">
+      <div class="stat total"><span class="k">전체 항목</span><span class="v" id="cTotal">–</span></div>
+      <div class="stat doing"><span class="k">진행중</span><span class="v" id="cDoing">–</span></div>
+      <div class="stat wait"><span class="k">대기</span><span class="v" id="cWait">–</span></div>
+      <div class="stat done"><span class="k">완료</span><span class="v" id="cDone">–</span></div>
+    </div>
+  </section>
+
+  <!-- 오늘 타임라인 -->
+  <section class="card timeline" aria-label="오늘 타임라인">
+    <div class="sec-head">
+      <h2>⏱ 오늘 타임라인</h2>
+      <span class="hint">자동 스케줄 포함</span>
+    </div>
+    <div class="tl">
+      <div class="tl-item"><span class="p"></span><div class="t">종일</div><div class="l">사내 시스템 교육 (2차)</div></div>
+      <div class="tl-item"><span class="p"></span><div class="t">09:00</div><div class="l">청약 모니터링</div></div>
+      <div class="tl-item"><span class="p"></span><div class="t">11:00</div><div class="l">롱폼 자동 업로드</div></div>
+      <div class="tl-item"><span class="p"></span><div class="t">15:50</div><div class="l">아이들 학원</div></div>
+      <div class="tl-item"><span class="p"></span><div class="t">16:00</div><div class="l">쇼츠 엔진 업그레이드</div></div>
+      <div class="tl-item"><span class="p"></span><div class="t">17:00</div><div class="l">피아노</div></div>
+      <div class="tl-item"><span class="p"></span><div class="t">18:00</div><div class="l">쇼츠 자동 업로드</div></div>
+    </div>
+  </section>
+
+  <!-- 필터 -->
+  <nav class="filters" id="filters" aria-label="카테고리 필터">
+    <button class="chip" type="button" data-filter="all" aria-pressed="true">전체<span class="n" data-count="all"></span></button>
+    <button class="chip" type="button" data-filter="today" aria-pressed="false">오늘<span class="n" data-count="today"></span></button>
+    <button class="chip" type="button" data-filter="side" aria-pressed="false">부업<span class="n" data-count="side"></span></button>
+    <button class="chip" type="button" data-filter="study" aria-pressed="false">학습<span class="n" data-count="study"></span></button>
+    <button class="chip" type="button" data-filter="work" aria-pressed="false">업무<span class="n" data-count="work"></span></button>
+  </nav>
+
+  <!-- 섹션 -->
+  <div class="board" id="board"></div>
+
+  <p class="foot">
+    <span class="note">🔒 이 페이지에 담지 않은 것</span><br>
+    전화번호·이메일·생년월일·주소·가족 실명·회사·거래처명·계정 ID·비밀번호·API 키·메일 원문은 넣지 않았습니다. 공개된 링크와 채널 핸들만 표시합니다.<br>
+    기준 시각 2026-12-01 07:13 (Asia/Seoul) · 공개 저장소 <a href="https://github.com/me3336/DHKIM.AI/tree/gh-pages" target="_blank" rel="noopener">me3336/DHKIM.AI</a> (gh-pages) · GitHub Pages
+  </p>
+</main>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------- 데이터 (민감정보 미포함) ---------- */
+  var SECTIONS = [
+    {
+      id:"youtube", icon:"🎬", title:"유튜브 부업 · 팩트 인 뎁스",
+      desc:"매일 자동 제작 파이프라인과 채널 연동 상태",
+      items:[
+        {title:"롱폼 자동 업로드 (11:00)", desc:"build_long 엔진 v2.2 · 25MB 2-pass 사본 · 1080p", status:"doing", cats:["side"], meta:["매일 11:00"]},
+        {title:"쇼츠 자동 업로드 (18:00)", desc:"쇼츠 엔진 v5.4 · 첫 3초 훅 2줄·3.0초·밴드 분리", status:"doing", cats:["side"], meta:["매일 18:00"]},
+        {title:"쇼츠 엔진 주간 업그레이드 (16:00)", desc:"매일 16:00 자동 업그레이드 후 GitHub 푸시", status:"doing", cats:["side"], meta:["매일 16:00"]},
+        {title:"젠슨 황 의회 증언 롱폼 게시", desc:"11/30 업로드 완료 · 태그 233/500 · 고화질 처리 완료", status:"done", cats:["side"], meta:["11/30", {label:"youtu.be/9nxRs0lafFc", url:"https://youtu.be/9nxRs0lafFc"}]},
+        {title:"쿠팡 파트너스 채널 3곳 등록", desc:"채널 3곳 등록 승인 대기", status:"wait", cats:["side"], meta:["등록 대기"]},
+        {title:"인스타 @factindepth.kr 본인인증", desc:"크로스포스팅 계정 인증 절차 대기", status:"wait", cats:["side"], meta:["인증 대기"]}
+      ]
+    },
+    {
+      id:"learning", icon:"🎓", title:"AI 무료 자격증 · 배지",
+      desc:"무료로 받는 AI 배지·수료증 진행률",
+      items:[
+        {title:"Google Skills 배지 7개", desc:"7개 배지 획득 완료", status:"done", cats:["study"], progress:100, meta:["7 / 7"]},
+        {title:"OpenAI Academy · Applied AI Foundations", desc:"배지 획득 완료", status:"done", cats:["study"], progress:100, meta:["100%"]},
+        {title:"OpenAI Academy · AI Foundations", desc:"마지막 구간 남음", status:"doing", cats:["study"], progress:95, meta:["95%"]},
+        {title:"OpenAI Academy · Agents and Workflows", desc:"다음 차례 · 대기", status:"wait", cats:["study"], progress:0, meta:["대기"]},
+        {title:"EBS AI이솦", desc:"10/22 기준 진도", status:"doing", cats:["study"], progress:45, meta:["45%"]}
+      ]
+    },
+    {
+      id:"work", icon:"🏢", title:"회사 업무 · 자동화",
+      desc:"마감과 외부 회신, 테스트 대기",
+      items:[
+        {title:"월 매입마감", desc:"12/7 마감 · 매입 계산서 정리 필요", status:"wait", cats:["work"], meta:["D-6", "12/7"]},
+        {title:"협력사 견적·납기 회신", desc:"회신 대기", status:"wait", cats:["work"], meta:["회신 대기"]},
+        {title:"pc-assistant PC 테스트", desc:"PC AI 비서 설치본 · 실행 확인 대기", status:"wait", cats:["work"], meta:["테스트 대기"]},
+        {title:"auto-po (ERP 자동발주 RPA)", desc:"입력 양식·좌표 정리 · 실행 테스트 대기", status:"wait", cats:["work"], meta:["테스트 대기"]}
+      ]
+    },
+    {
+      id:"life", icon:"📚", title:"영어 스터디 · 생활 · 가족",
+      desc:"매일 루틴과 가족 관련 확인 사항",
+      items:[
+        {title:"07:40 전화 영어 스터디", desc:"Day 8 예정 · 한 통화로 브리핑과 합쳐 진행", status:"doing", cats:["study","today"], meta:["매일 07:40"]},
+        {title:"노션 영어 단어장 Day 6", desc:"요약표·콜아웃 카드·셀프 테스트 토글 형식으로 발행", status:"done", cats:["study"], meta:["발행 완료"]},
+        {title:"청약 모니터링", desc:"매일 09:00 공고 확인", status:"doing", cats:["study"], meta:["매일 09:00"]},
+        {title:"커리어 공고 탐색", desc:"관심 직무 공고 확인 · 상시", status:"doing", cats:["study","work"], meta:["상시"]},
+        {title:"둘째 아이 영유아검진 확인", desc:"결과·문자 확인 필요", status:"wait", cats:["today"], meta:["오늘"]},
+        {title:"카드 해지 정리", desc:"오늘 처리 목록", status:"wait", cats:["today"], meta:["오늘"]},
+        {title:"아이들 학원 15:50 · 17:00", desc:"학원 이동", status:"doing", cats:["today"], meta:["15:50", "17:00"]},
+        {title:"사내 시스템 사용법 교육 (2차)", desc:"종일 · 담당", status:"doing", cats:["today","work"], meta:["종일"]}
+      ]
+    }
+  ];
+
+  var LABEL = {done:"완료", doing:"진행중", wait:"대기"};
+
+  /* ---------- 렌더 ---------- */
+  var board = document.getElementById("board");
+
+  function esc(s){
+    return String(s).replace(/[&<>"']/g, function(c){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+    });
+  }
+
+  function itemHTML(it){
+    var meta = (it.meta || []).map(function(m){
+      if (typeof m === "string") return "<span>" + esc(m) + "</span>";
+      return '<span><a class="lnk" href="' + esc(m.url) + '" target="_blank" rel="noopener">' + esc(m.label) + "</a></span>";
+    }).join("");
+    var bar = (typeof it.progress === "number")
+      ? '<div class="bar' + (it.progress === 100 ? " done" : "") + '"><i style="width:' + it.progress + '%"></i></div>'
+      : "";
+    return '<li class="item" data-cat="' + it.cats[0] + '" data-cats="' + it.cats.join(",") + '">' +
+      '<div class="row"><span class="title">' + esc(it.title) + "</span>" +
+      '<span class="badge ' + it.status + '">' + LABEL[it.status] + "</span></div>" +
+      (it.desc ? '<div class="desc">' + esc(it.desc) + "</div>" : "") +
+      bar +
+      (meta ? '<div class="meta">' + meta + "</div>" : "") +
+      "</li>";
+  }
+
+  function sectionHTML(sec){
+    return '<section class="panel card" data-section="' + sec.id + '">' +
+      '<div class="ph"><span class="ico" aria-hidden="true">' + sec.icon + "</span>" +
+      "<div><h3>" + esc(sec.title) + "</h3><p class=\"pd\">" + esc(sec.desc) + "</p></div></div>" +
+      '<ul class="items">' + sec.items.map(itemHTML).join("") + "</ul></section>";
+  }
+
+  board.innerHTML = SECTIONS.map(sectionHTML).join("");
+
+  /* ---------- 집계 ---------- */
+  var all = [];
+  SECTIONS.forEach(function(s){ s.items.forEach(function(i){ all.push(i); }); });
+  var counts = {done:0, doing:0, wait:0, all:all.length};
+  all.forEach(function(i){ counts[i.status]++; });
+
+  document.getElementById("cTotal").textContent = counts.all;
+  document.getElementById("cDoing").textContent = counts.doing;
+  document.getElementById("cWait").textContent = counts.wait;
+  document.getElementById("cDone").textContent = counts.done;
+
+  var cats = {all:counts.all, today:0, side:0, study:0, work:0};
+  all.forEach(function(i){
+    ["today","side","study","work"].forEach(function(c){
+      if (i.cats.indexOf(c) !== -1) cats[c]++;
+    });
+  });
+  document.querySelectorAll("[data-count]").forEach(function(el){
+    var k = el.getAttribute("data-count");
+    el.textContent = cats[k] != null ? cats[k] : "";
+  });
+
+  /* ---------- 필터 ---------- */
+  var buttons = document.querySelectorAll("#filters .chip");
+  var panels = document.querySelectorAll("#board .panel");
+
+  function applyFilter(key){
+    var shownSections = 0;
+    panels.forEach(function(panel){
+      var visible = 0;
+      panel.querySelectorAll(".item").forEach(function(li){
+        var hit = (key === "all") || ("," + li.getAttribute("data-cats") + ",").indexOf("," + key + ",") !== -1;
+        li.style.display = hit ? "" : "none";
+        if (hit) visible++;
+      });
+      panel.style.display = visible ? "" : "none";
+      if (visible) shownSections++;
+    });
+    var old = board.querySelector(".empty");
+    if (old) old.remove();
+    if (!shownSections){
+      var d = document.createElement("div");
+      d.className = "empty";
+      d.textContent = "이 카테고리에 표시할 항목이 없습니다.";
+      board.appendChild(d);
+    }
+    buttons.forEach(function(b){
+      b.setAttribute("aria-pressed", String(b.getAttribute("data-filter") === key));
+    });
+    try{
+      var url = new URL(window.location.href);
+      if (key === "all") url.searchParams.delete("f"); else url.searchParams.set("f", key);
+      history.replaceState(null, "", url);
+    }catch(e){}
+  }
+
+  buttons.forEach(function(b){
+    b.addEventListener("click", function(){ applyFilter(b.getAttribute("data-filter")); });
+  });
+
+  var initKey = "all";
+  try{
+    var q = new URL(window.location.href).searchParams.get("f");
+    if (q && ["today","side","study","work"].indexOf(q) !== -1) initKey = q;
+  }catch(e){}
+  applyFilter(initKey);
+
+  /* ---------- 테마 ---------- */
+  var THEME_KEY = "dh-dashboard-theme";
+  var html = document.documentElement;
+  var btn = document.getElementById("themeBtn");
+  var icon = document.getElementById("themeIcon");
+  var txt = document.getElementById("themeTxt");
+
+  function setTheme(t){
+    html.setAttribute("data-theme", t);
+    var dark = t === "dark";
+    icon.textContent = dark ? "☀️" : "🌙";
+    txt.textContent = dark ? "라이트" : "다크";
+    btn.setAttribute("aria-label", dark ? "라이트 테마로 전환" : "다크 테마로 전환");
+    try{ localStorage.setItem(THEME_KEY, t); }catch(e){}
+  }
+
+  var saved = null;
+  try{ saved = localStorage.getItem(THEME_KEY); }catch(e){}
+  if (!saved){
+    saved = (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
+  }
+  setTheme(saved);
+
+  btn.addEventListener("click", function(){
+    setTheme(html.getAttribute("data-theme") === "dark" ? "light" : "dark");
+  });
+
+  /* ---------- 타임라인 현재 시각 표시 ---------- */
+  (function markNow(){
+    var now = new Date();
+    if (now.getFullYear() !== 2026 || now.getMonth() !== 11 || now.getDate() !== 1) return;
+    var mins = now.getHours() * 60 + now.getMinutes();
+    var slots = [9*60, 11*60, 15*60+50, 16*60, 17*60, 18*60];
+    var nodes = document.querySelectorAll(".tl-item");
+    var idx = -1;
+    for (var i = 0; i < slots.length; i++){ if (mins >= slots[i]) idx = i; }
+    Array.prototype.forEach.call(nodes, function(n, i){
+      if (i === 0) return;
+      if (i - 1 < idx) n.classList.add("past");
+      if (i - 1 === idx) n.classList.add("now");
+    });
+  })();
+})();
+</script>
+</body>
+</html>
