@@ -2,8 +2,9 @@
 
 개인·업무·부업 현황을 한 장으로 보는 반응형 대시보드입니다. 단일 HTML 파일이라 서버나 빌드 없이 바로 열립니다.
 
-- 열기: https://me3336.github.io/DHKIM.AI/
-- 구성: `index.html` (인라인 CSS/JS, 외부 의존성 없음) · `gh-pages` 브랜치에서 배포
+- 열기: https://htmlpreview.github.io/?https://github.com/me3336/DHKIM.AI/blob/gh-pages/index.html
+- 구성: `index.html` (인라인 CSS/JS, 외부 의존성 없음) · 이 `gh-pages` 브랜치에서 열람
+- GitHub Pages는 아직 설정하지 않았습니다(저장소 Settings → Pages에서 `gh-pages` / `/`를 고르면 https://me3336.github.io/DHKIM.AI/ 로도 열립니다)
 
 ## 기능
 
