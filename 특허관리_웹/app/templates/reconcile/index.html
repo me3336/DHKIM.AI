@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% from "components/macros.html" import money %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/ledger.css') }}">{% endblock %}
+{% block subtitle %}<p>엑셀 '대사' 시트와 같은 기준으로 장부(수기)와 경영지원(시스템) 금액을 맞춰 봅니다.</p>{% endblock %}
+{% block actions %}
+  <button type="button" class="btn" onclick="window.print()">{{ icon('printer') }}인쇄</button>
+{% endblock %}
+
+{% block content %}
+<h2 class="recon-title">{{ heading }}</h2>
+
+{% if warning %}<div class="card pad" style="margin-bottom:14px"><span class="tag tag-warn">안내</span> {{ warning }}</div>{% endif %}
+
+<section class="card">
+  <div class="card-head"><h3>상태별 건수</h3><span class="sub">구분 × 상태 (삭제 제외)</span></div>
+  <div class="card-body table-wrap">
+    <table class="table compact bordered">
+      <thead><tr><th>구분</th>{% for st in status_cols %}<th class="num">{{ st }}</th>{% endfor %}<th class="num">합계</th></tr></thead>
+      <tbody>
+      {% for kind in kinds %}{% set c = counts.get(kind, {}) %}
+        <tr><td>{{ kind }}</td>
+          {% for st in status_cols %}
+            <td class="num">{% if c.get(st) %}<a href="{{ url_for('patents.index', kind=kind, status=st) }}">{{ c[st] }}</a>{% else %}<span class="muted">0</span>{% endif %}</td>
+          {% endfor %}
+          <td class="num"><b>{{ c.values()|sum }}</b></td></tr>
+      {% endfor %}
+      </tbody>
+      <tfoot><tr><td>합계</td>
+        {% for st in status_cols %}<td class="num">{{ col_totals.get(st, 0) }}</td>{% endfor %}
+        <td class="num">{{ col_totals.values()|sum }}</td></tr></tfoot>
+    </table>
+  </div>
+</section>
+
+<section class="card" x-data="reconcileBook()" data-url="{{ url_for('reconcile.save_book') }}">
+  <div class="card-head"><h3>금액 대사</h3><span class="sub">단위: 원 · 장부 칸은 입력 후 Enter 또는 칸 이동 시 저장</span></div>
+  <div class="card-body table-wrap">
+    <table class="table bordered recon-table">
+      <thead><tr><th>항목</th><th class="num">건수</th><th class="num">장부</th><th class="num">경영지원</th><th class="num">차이</th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr class="{% if r.scope == '등록' %}kind-start{% endif %}">
+          <td>{{ r.label }}</td>
+          <td class="num"><a href="{{ url_for('patents.index', kind=r.kind, status=r.status) }}">{{ r.count }}</a></td>
+          <td class="num">
+            <input type="text" inputmode="numeric" class="book" value="{{ r.book_amount|won }}"
+                   data-kind="{{ r.kind }}" data-scope="{{ r.scope }}" data-orig="{{ r.book_amount|won }}"
+                   @change="save($event.target)" @keydown.enter.prevent="$event.target.blur()" aria-label="{{ r.label }} 장부">
+          </td>
+          <td class="num">{% if r.system_amount is not none %}<a href="{{ url_for('patents.index', kind=r.kind, status=r.status) }}">{{ money(r.system_amount) }}</a>{% else %}<span class="muted">–</span>{% endif %}</td>
+          <td class="num diff {% if r.diff is not none %}{{ 'diff-nonzero' if r.diff != 0 else 'diff-zero' }}{% endif %}"
+              id="diff-{{ r.kind }}-{{ r.scope }}" data-system="{{ r.system_amount if r.system_amount is not none else '' }}">
+            {% if r.diff is not none %}{{ r.diff|won }}{% else %}<span class="muted">–</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+      <tfoot><tr><td>합계</td><td class="num">{{ rows|sum(attribute='count') }}</td>
+        <td class="num">{{ money(totals.book_amount) }}</td><td class="num">{{ money(totals.system_amount) }}</td>
+        <td class="num {% if totals.diff %}diff-nonzero{% endif %}">{{ money(totals.diff) }}</td></tr></tfoot>
+    </table>
+    <p class="help recon-note">{{ icon('info') }} {{ basis }}. 특허권(등록) = 상태 '등록', 출원중 = 상태 '출원'. 차이 = 장부 − 경영지원 (0이 아니면 빨간색). 금액·건수를 누르면 해당 특허 목록으로 이동합니다.</p>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("alpine:init", () => {
+  Alpine.data("reconcileBook", () => ({
+    async save(el) {
+      const url = this.$el.dataset.url;
+      const raw = el.value.trim();
+      const amount = App.parseWon(raw);
+      if (raw !== "" && amount === null) { App.toast("숫자를 입력하세요.", "error"); el.value = el.dataset.orig; return; }
+      el.classList.add("saving"); el.classList.remove("saved");
+      const res = await App.api(url, { method: "POST", body: { kind: el.dataset.kind, scope: el.dataset.scope, book_amount: amount } });
+      el.classList.remove("saving");
+      if (!res.ok) { el.value = el.dataset.orig; return; }
+      el.value = App.fmtWon(res.data.book_amount);
+      el.dataset.orig = el.value;
+      el.classList.add("saved");
+      const cell = document.getElementById(`diff-${el.dataset.kind}-${el.dataset.scope}`);
+      if (cell) {
+        const d = res.data.diff;
+        cell.classList.remove("diff-nonzero", "diff-zero");
+        // 숫자만 다루지만 innerHTML 을 쓰지 않고 DOM 노드로 채운다
+        if (d === null || d === undefined) {
+          const dash = document.createElement("span");
+          dash.className = "muted"; dash.textContent = "–";
+          cell.replaceChildren(dash);
+        } else { cell.textContent = App.fmtWon(d); cell.classList.add(d !== 0 ? "diff-nonzero" : "diff-zero"); }
+      }
+      App.toast("장부 금액을 저장했습니다.", "success", 1800);
+    },
+  }));
+});
+</script>
+{% endblock %}

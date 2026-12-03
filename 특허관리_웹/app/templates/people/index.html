@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% from "components/macros.html" import empty_state, money, status_chip %}
+{% from "people/_macros.html" import people_tabs with context %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/people.css') }}">{% endblock %}
+{% block subtitle %}<p class="muted small mb-0">발명자 {{ totals.persons }}명 · 실발명 {{ totals.real }}건 · 명목 {{ totals.nominal }}건</p>{% endblock %}
+{% block actions %}
+  {%- if can('admin') %}
+  <form method="post" action="{{ url_for('people.resync') }}" onsubmit="return confirm('모든 특허의 발명자 문자열을 다시 파싱해 연결을 맞춥니다. 진행할까요?')">{{ csrf_field() }}
+    <button class="btn btn-sm" type="submit">발명자 재동기화</button>
+  </form>
+  {%- endif %}
+{% endblock %}
+{% block content %}
+{{ people_tabs('people') }}
+
+<form class="toolbar" method="get" action="{{ url_for('people.index') }}">
+  <input type="search" name="q" value="{{ q }}" placeholder="이름·부서·비고 검색" aria-label="검색" style="width:240px">
+  <select name="show" aria-label="표시 범위">
+    <option value="active" {% if show == 'active' %}selected{% endif %}>재직(활성)</option>
+    <option value="inactive" {% if show == 'inactive' %}selected{% endif %}>비활성</option>
+    <option value="all" {% if show == 'all' %}selected{% endif %}>전체</option>
+  </select>
+  <select name="sort" aria-label="정렬">
+    <option value="total" {% if sort == 'total' %}selected{% endif %}>특허 많은 순</option>
+    <option value="real" {% if sort == 'real' %}selected{% endif %}>실발명 많은 순</option>
+    <option value="nominal" {% if sort == 'nominal' %}selected{% endif %}>명목 많은 순</option>
+    <option value="reg" {% if sort == 'reg' %}selected{% endif %}>등록 많은 순</option>
+    <option value="name" {% if sort == 'name' %}selected{% endif %}>이름순</option>
+    {%- if can('finance') %}<option value="reward" {% if sort == 'reward' %}selected{% endif %}>포상 많은 순</option>{% endif %}
+  </select>
+  <button class="btn btn-sm" type="submit">조회</button>
+  <span class="grow"></span>
+  <input type="search" id="pp-filter" placeholder="표 안에서 빠른 필터" aria-label="빠른 필터" style="width:180px">
+</form>
+
+<div class="{% if dups %}pp-layout{% endif %}">
+<div class="card card-flush">
+  {%- if rows %}
+  <div class="table-wrap">
+  <form id="pp-merge-pick" method="get" action="{{ url_for('people.merge_form') }}">
+  <table class="table pp-table" id="pp-people">
+    <thead><tr>
+      {%- if can('admin') %}<th class="center" style="width:34px" title="병합할 사람 선택"><span class="sr-only">선택</span></th>{% endif %}
+      <th>이름</th><th>부서</th>
+      <th class="right">실발명</th><th class="right">명목</th><th class="right">전체</th><th class="right">등록</th>
+      <th>상태 분포</th>
+      {%- if can('finance') %}<th class="right">포상 건수</th><th class="right" title="특허 단위 포상은 지분(없으면 발명자 수 균등)으로 배분">포상 합계(원)</th>{% endif %}
+    </tr></thead>
+    <tbody>
+    {%- for r in rows %}
+      <tr data-search="{{ r.name }} {{ r.dept or '' }} {{ r.note or '' }}" class="{% if not r.active %}pp-inactive{% endif %}">
+        {%- if can('admin') %}<td class="center"><input type="checkbox" name="ids" value="{{ r.id }}" aria-label="{{ r.name }} 선택"></td>{% endif %}
+        <td><a href="{{ url_for('people.detail', person_id=r.id) }}"><b>{{ r.name }}</b></a>
+          {%- if not r.active %} <span class="tag">비활성</span>{% endif %}
+          {%- if r.note %} <span class="muted small" title="{{ r.note }}">ⓘ</span>{% endif %}</td>
+        <td>{{ r.dept|dash }}</td>
+        <td class="right num">{{ r.real_count }}</td>
+        <td class="right num">{{ r.nominal_count }}</td>
+        <td class="right num"><b>{{ r.patent_count }}</b></td>
+        <td class="right num">{{ r.reg_count }}</td>
+        <td class="pp-stat">{% for st, n in r.statuses|dictsort %}{{ status_chip(st, small=true) }}<small class="muted">{{ n }}</small> {% endfor %}</td>
+        {%- if can('finance') %}
+        <td class="right num">{{ r.reward_count }}</td>
+        <td class="right">{{ money(r.reward_amount or none) }}</td>
+        {%- endif %}
+      </tr>
+    {%- endfor %}
+    </tbody>
+  </table>
+  {%- if can('admin') %}
+  <div class="card-foot toolbar mb-0">
+    <span class="muted small">두 명 이상 선택 후</span>
+    <button class="btn btn-sm" type="submit">선택한 사람 병합…</button>
+  </div>
+  {%- endif %}
+  </form>
+  </div>
+  {%- else %}
+    {{ empty_state('발명자가 없습니다', '엑셀을 가져오거나 특허의 발명자 문자열을 입력하면 자동으로 만들어집니다.' if not q else '검색 결과가 없습니다.', icon_name='users') }}
+  {%- endif %}
+</div>
+
+{%- if dups %}
+<aside class="card pp-dups">
+  <div class="card-head"><h3 class="mb-0">병합 후보 <small class="muted">{{ dups|length }}쌍</small></h3></div>
+  <div class="card-body">
+    <p class="help">같은 이름·공백 차이·한 글자 차이인 사람입니다. 동명이인일 수 있으니 특허 목록을 확인하세요.</p>
+    <ul class="pp-dup-list">
+    {%- for d in dups %}
+      <li>
+        <span class="tag {% if d.rank == 0 %}tag-warn{% elif d.rank == 1 %}tag-info{% endif %}">{{ d.reason }}</span>
+        <a href="{{ url_for('people.detail', person_id=d.a.id) }}">{{ d.a.name }}</a><small class="muted">#{{ d.a.id }} · {{ d.a.patent_count }}건</small>
+        ↔
+        <a href="{{ url_for('people.detail', person_id=d.b.id) }}">{{ d.b.name }}</a><small class="muted">#{{ d.b.id }} · {{ d.b.patent_count }}건</small>
+        <a class="btn btn-sm btn-ghost" href="{{ url_for('people.merge_form', ids=d.a.id ~ ',' ~ d.b.id, keep=(d.a.id if d.a.patent_count >= d.b.patent_count else d.b.id)) }}">병합 검토</a>
+      </li>
+    {%- endfor %}
+    </ul>
+  </div>
+</aside>
+{%- endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/people.js') }}" defer></script>{% endblock %}

@@ -1,0 +1,29 @@
+{#- /api/alerts (HTMX) 응답 조각: 종 버튼 + 드롭다운 패널. counts 키는 views/api.py ALERT_KEYS -#}
+{%- from "components/icons.html" import icon -%}
+<button type="button" class="icon-btn" @click="open = !open" aria-label="알림 {{ counts.total }}건">
+  {{ icon('bell') }}
+  {%- if counts.total %}<span class="badge-count">{{ counts.total if counts.total < 100 else '99+' }}</span>{% endif %}
+</button>
+<div class="dropdown bell-panel" x-show="open" x-transition.opacity x-cloak>
+  <div class="dropdown-title">알림</div>
+  {%- set rows = [] -%}
+  {%- if can('finance') -%}
+    {%- set _ = rows.append(('overdue', '기한 경과', counts.overdue, url_for('deadlines.index', band='overdue'), 'danger')) -%}
+    {%- set _ = rows.append(('d30', '30일 이내 납기', counts.d30, url_for('deadlines.index', band='d30'), 'warn')) -%}
+    {%- set _ = rows.append(('d90', '90일 이내 납기', counts.d90, url_for('deadlines.index', band='d90'), 'caution')) -%}
+  {%- endif -%}
+  {%- if can('admin') -%}
+    {%- set _ = rows.append(('issues', '미해결 데이터 점검', counts.issues, url_for('issues.index'), 'info')) -%}
+    {%- set _ = rows.append(('backup_failed', '백업 실패', counts.backup_failed, url_for('admin.index'), 'danger')) -%}
+  {%- endif -%}
+  {%- if rows %}
+  <ul class="alert-list">
+    {%- for key, label, n, href, tone in rows %}
+      <li><a href="{{ href }}" class="{% if not n %}muted{% endif %}">
+        <span class="dot dot-{{ tone }}"></span>{{ label }}<b class="num">{{ n or 0 }}</b></a></li>
+    {%- endfor %}
+  </ul>
+  {%- else %}
+  <div class="pad small muted">조회 권한에서는 표시할 알림이 없습니다.<br>재경·관리자 권한으로 전환하면 기한 알림을 볼 수 있습니다.</div>
+  {%- endif %}
+</div>

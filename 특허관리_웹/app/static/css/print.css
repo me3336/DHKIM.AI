@@ -1,0 +1,24 @@
+/* 인쇄용 — 메뉴·상단바·버튼 숨기고 본문만 A4 가로 기준으로 */
+@page { size: A4 landscape; margin: 12mm 10mm; }
+
+html, body { background: #fff !important; font-size: 10.5pt; }
+.sidebar, .topbar, .nav-backdrop, .toasts, .modal-root, .banner, .page-actions, .toolbar,
+.btn, .icon-btn, .pagination, .drawer, .no-print, .tabulator-header-filter, .tabulator-footer { display: none !important; }
+
+.main { margin: 0 !important; }
+.content { padding: 0 !important; max-width: none !important; }
+.page-header { margin-bottom: 8px; }
+.page-header h1 { font-size: 15pt; }
+
+.card, .kpi { box-shadow: none !important; border-color: #bbb !important; break-inside: avoid; }
+.kpis { grid-template-columns: repeat(4, 1fr); }
+
+.table, .tabulator { font-size: 9pt; }
+.table thead th { position: static; background: #eee !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.table th, .table td { padding: 3px 6px; border-color: #ccc; }
+tr { break-inside: avoid; }
+.tabulator .tabulator-tableholder { overflow: visible !important; height: auto !important; max-height: none !important; }
+
+.chip, .dday { -webkit-print-color-adjust: exact; print-color-adjust: exact; border: 1px solid #999; }
+a { color: inherit; text-decoration: none; }
+.print-only { display: block !important; }

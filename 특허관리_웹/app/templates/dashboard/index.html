@@ -1,0 +1,247 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% from "components/macros.html" import kpi_card, dday_badge, status_chip, empty_state, chart_js %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+{%- if is_fin %}{{ chart_js() }}{% endif %}
+{% endblock %}
+{% block subtitle %}<p class="muted small mb-0">{{ today|ymd }} 현재 · {{ role_label }} 권한{% if not is_fin %} — 재경·관리자 권한으로 전환하면 기한·비용 정보가 표시됩니다{% endif %}</p>{% endblock %}
+{% block actions %}
+  <a class="btn" href="{{ url_for('summary.index') }}">{{ icon('table') }}현황 집계표</a>
+  {%- if is_fin %}<a class="btn" href="{{ url_for('deadlines.index') }}">{{ icon('clock') }}기한 관리</a>{% endif %}
+{% endblock %}
+
+{% block banner %}
+{%- if banner %}
+<div class="banner banner-{{ 'danger' if banner.level == 'danger' else 'warn' }}">
+  {%- if can('admin') %}
+  {{ icon('alert') }} 백업 상태: {{ banner.message }} <a class="link" href="{{ url_for('admin.index') }}">백업 설정 열기</a>
+  {%- else %}
+  {{ icon('alert') }} 백업 상태: 최근 백업이 정상적으로 확인되지 않습니다. 관리자에게 알려 주세요.
+  {%- endif %}
+</div>
+{%- endif %}
+{% endblock %}
+
+{#- ───────── 공통 조각 ───────── -#}
+{%- macro status_card() -%}
+<div class="card">
+  <div class="card-head"><h3>{{ icon('filter') }} 상태 분포</h3><span class="sub">전체 {{ sc.total }}건 · 누르면 목록</span></div>
+  <div class="card-body">
+    {%- if sc.by_status %}
+    <div class="status-chips">
+      {%- for st, n in sc.by_status.items() %}
+        <a href="{{ url_for('patents.index', status=('-' if st == '(빈칸)' else st)) }}">
+          {%- if st == '(빈칸)' %}<span class="chip chip-empty">미정<b>{{ n }}</b></span>
+          {%- else %}<span class="chip st-{{ st }}">{{ st }}<b>{{ n }}</b></span>{% endif %}</a>
+      {%- endfor %}
+    </div>
+    {%- else %}<p class="muted mb-0">아직 등록된 권리가 없습니다.</p>{% endif %}
+  </div>
+</div>
+{%- endmacro -%}
+
+{%- macro kind_tiles_row() -%}
+<div class="kind-tiles">
+  {%- for t in kind_tiles %}
+  <a class="kind-tile" href="{{ url_for('patents.index', kind=t.kind) }}">
+    <div class="k">{{ t.kind }}</div>
+    <div class="v">{{ t.total }}<small class="muted" style="font-size:.9rem"> 건</small></div>
+    <div class="s">등록 {{ t.reg }}건 · {{ t.pct }}%</div>
+    <div class="bar"><span style="width: {{ t.pct }}%"></span></div>
+  </a>
+  {%- endfor %}
+</div>
+{%- endmacro -%}
+
+{%- macro count_card() -%}
+{%- set ct = count_table -%}
+<div class="card card-flush">
+  <div class="card-head"><h3>{{ icon('table') }} 국가 × 권리 건수</h3><a class="btn btn-sm btn-ghost" href="{{ url_for('summary.index') }}">집계표 전체 ›</a></div>
+  <div class="table-wrap">
+  <table class="table bordered mini-count count-table">
+    <thead>
+      <tr class="grp"><th rowspan="2" class="rowh">국가</th>{% for k in ct.kinds %}<th colspan="2">{{ k }}</th>{% endfor %}<th colspan="2">소계</th></tr>
+      <tr>{% for k in ct.kinds + ['소계'] %}<th>출원</th><th>등록</th>{% endfor %}</tr>
+    </thead>
+    <tbody>
+    {%- for row in ct.rows if row['출원'] or row['등록'] %}
+      <tr><th class="rowh">{{ row.country }}</th>
+        {%- for k in ct.kinds %}{% for s_ in ct.scopes %}{% set n = row.cells[k][s_] %}
+          <td class="{% if not n %}zero{% endif %}">{% if n %}<a href="{{ url_for('patents.index', country=row.country, kind=k, status=s_) }}">{{ n }}</a>{% else %}0{% endif %}</td>
+        {%- endfor %}{% endfor %}
+        <td class="sub">{{ row['출원'] }}</td><td class="sub">{{ row['등록'] }}</td>
+      </tr>
+    {%- else %}
+      <tr><td colspan="11" class="muted">출원·등록 상태인 권리가 없습니다.</td></tr>
+    {%- endfor %}
+    </tbody>
+    <tfoot><tr><th class="rowh">합계</th>
+      {%- for c in ct.col_totals_list %}<td>{{ c['출원'] }}</td><td>{{ c['등록'] }}</td>{% endfor %}
+      <td>{{ ct.grand_total['출원'] }}</td><td>{{ ct.grand_total['등록'] }}</td></tr></tfoot>
+  </table>
+  </div>
+</div>
+{%- endmacro -%}
+
+{%- macro recent_card() -%}
+<div class="card card-flush">
+  <div class="card-head"><h3>{{ icon('check') }} 최근 등록</h3><span class="sub">등록일 최근 10건</span></div>
+  {%- if recent_regs %}
+  <table class="table compact recent-list">
+    <tbody>
+    {%- for p in recent_regs %}
+      <tr>
+        <td class="nowrap num muted">{{ p.reg_date|ymd }}</td>
+        <td class="nowrap">{{ p.kind }} <b>#{{ p.no }}</b></td>
+        <td class="title-cell"><a href="{{ url_for('patents.detail', pid=p.id) }}" title="{{ p.title or '' }}">{{ p.title|dash }}</a></td>
+        <td class="nowrap">{{ p.country|dash }}</td>
+        <td>{{ status_chip(p.status, small=true) }}</td>
+      </tr>
+    {%- endfor %}
+    </tbody>
+  </table>
+  {%- else %}{{ empty_state('등록일이 있는 권리가 없습니다', icon_name='inbox') }}{% endif %}
+</div>
+{%- endmacro -%}
+
+{% block content %}
+{%- if is_fin %}
+{# ═════════════ 재경·관리자 ═════════════ #}
+<div class="kpis kpis-6">
+  {{ kpi_card('등록 유지 건수', kpi.registered, '상태 = 등록', tone='good', href=url_for('patents.index', status='등록'), icon_name='shield', unit='건') }}
+  {{ kpi_card('30일 내 납기', kpi.d30 + kpi.overdue, ('기한 경과 ' ~ kpi.overdue ~ '건 포함') if kpi.overdue else 'D-0 ~ D-30', tone='danger' if kpi.overdue else 'warn', href=url_for('deadlines.index', band='d30'), icon_name='clock', unit='건') }}
+  {{ kpi_card('90일 내 납기', kpi.within90, '그중 31~90일 ' ~ kpi.d90 ~ '건', tone='info', href=url_for('deadlines.index', band='d90'), icon_name='clock', unit='건') }}
+  {{ kpi_card('납부 확인 필요', kpi.suspects, '최근 지난 회차 원장 근거 없음', tone='danger' if kpi.suspects else 'good', href=url_for('deadlines.index', tab='unpaid'), icon_name='receipt', unit='건') }}
+  {{ kpi_card(today.year ~ '년 지출', kpi.spend_this_year|won, '원장 작성일 기준 · ' ~ kpi.spend_this_year_count ~ '행', href=url_for('stats.index', axis='month', year_from=today.year, year_to=today.year), icon_name='chart', unit='원') }}
+  <a class="kpi kpi-info" href="{{ url_for('stats.index', tab='budget') }}">
+    <div class="kpi-label">{{ icon('receipt') }}{{ kpi.forecast_year }}년 예상 연차료 <span class="est-label">추정</span></div>
+    <div class="kpi-value">{{ kpi.forecast_amount|won }}<small>원</small></div>
+    <div class="kpi-sub">{{ kpi.forecast_count }}건{% if kpi.forecast_unknown %} · 미상 {{ kpi.forecast_unknown }}건 제외{% endif %}</div>
+  </a>
+</div>
+
+<div class="dash-grid">
+  <div class="dash-col">
+    <div class="card card-flush">
+      <div class="card-head">
+        <h3>{{ icon('clock') }} 다가오는 기한 Top {{ top|length }}</h3>
+        <a class="btn btn-sm btn-ghost" href="{{ url_for('deadlines.index') }}">기한 관리 ›</a>
+      </div>
+      {%- if top %}
+      <div class="table-wrap">
+      <table class="table compact">
+        <thead><tr><th class="center">D-day</th><th>다음 납기</th><th>구분·NO</th><th>국가</th><th>명칭</th><th class="right">연차</th></tr></thead>
+        <tbody>
+        {%- for t in top %}
+          <tr class="band-{{ t.info.band }}">
+            <td class="center">{{ dday_badge(t.info.dday, t.info.band) }}</td>
+            <td class="nowrap num"><b>{{ t.info.next_due|ymd }}</b></td>
+            <td class="nowrap"><a href="{{ url_for('patents.detail', pid=t.p.id) }}">{{ t.p.kind }} #{{ t.p.no }}{% if t.p.dup_seq %}-{{ t.p.dup_seq }}{% endif %}</a></td>
+            <td>{{ t.p.country|dash }}</td>
+            <td class="title-cell"><a href="{{ url_for('patents.detail', pid=t.p.id) }}" title="{{ t.p.title or '' }}">{{ t.p.title|dash }}</a></td>
+            <td class="right num">{{ t.info.year_no if t.info.year_no is not none else '' }}</td>
+          </tr>
+        {%- endfor %}
+        </tbody>
+      </table>
+      </div>
+      {%- else %}{{ empty_state('다가오는 납기가 없습니다', '등록 상태이고 연차료 규칙이 있는 권리가 없습니다.', icon_name='clock') }}{% endif %}
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>{{ icon('chart') }} 연도별 비용 추이</h3><span class="sub">최근 {{ trend.labels|length }}년 · 작성일 기준 · 출원/등록 원장</span></div>
+      <div class="card-body"><div class="chart-box"><canvas id="trend-chart"></canvas></div></div>
+    </div>
+  </div>
+
+  <div class="dash-col">
+    <div class="card">
+      <div class="card-head"><h3>{{ icon('table') }} 월별 납기 건수</h3><span class="sub">다음 납기 기준 · 막대를 누르면 그 달 기한</span></div>
+      <div class="card-body"><div class="chart-box short"><canvas id="monthly-chart"></canvas></div></div>
+    </div>
+
+    {%- if suspects_preview %}
+    <div class="card card-flush">
+      <div class="card-head"><h3>{{ icon('alert') }} 납부 확인 필요</h3><a class="btn btn-sm btn-ghost" href="{{ url_for('deadlines.index', tab='unpaid') }}">전체 {{ kpi.suspects }}건 ›</a></div>
+      <table class="table compact">
+        <tbody>
+        {%- for r in suspects_preview %}
+          <tr><td class="nowrap"><a href="{{ url_for('patents.detail', pid=r.patent_id) }}">{{ r.kind }} #{{ r.no }}</a></td>
+            <td>{{ r.country|dash }}</td><td class="nowrap num">{{ r.due_date|ymd }}</td>
+            <td class="right"><span class="tag tag-danger">{{ r.days_since }}일 지남</span></td></tr>
+        {%- endfor %}
+        </tbody>
+      </table>
+    </div>
+    {%- endif %}
+
+    {%- if can('admin') %}
+    <a class="card issue-box pad" href="{{ url_for('issues.index') }}" style="text-decoration:none; color:inherit; padding:14px 18px">
+      <div><div class="kpi-label">{{ icon('alert') }} 미해결 데이터 점검</div><div class="small muted">검토가 필요한 가져오기 이슈</div></div>
+      <div class="n {% if issue_count %}text-warn{% else %}text-good{% endif %}">{{ issue_count }}<small class="muted" style="font-size:.9rem"> 건</small></div>
+    </a>
+
+    <div class="card card-flush">
+      <div class="card-head"><h3>{{ icon('history') }} 최근 변경</h3><a class="btn btn-sm btn-ghost" href="{{ url_for('history.index') }}">변경 이력 ›</a></div>
+      {%- if audits %}
+      <table class="table compact audit-list">
+        <tbody>
+        {%- for a in audits %}
+          <tr>
+            <td class="nowrap muted num">{{ a.ts|ymdhm }}</td>
+            <td class="nowrap">{{ a.actor_name or role_labels.get(a.role, a.role or '') }}</td>
+            <td class="ent">{{ a.entity }}{% if a.entity_id %} #{{ a.entity_id }}{% endif %}</td>
+            <td>{{ a.action }}{% if a.field %} <span class="muted">· {{ a.field }}</span>{% endif %}</td>
+          </tr>
+        {%- endfor %}
+        </tbody>
+      </table>
+      {%- else %}<div class="pad muted small">변경 기록이 없습니다.</div>{% endif %}
+    </div>
+    {%- endif %}
+
+    {{ status_card() }}
+  </div>
+</div>
+
+<script type="application/json" id="dash-data">{{ {'monthly': monthly, 'trend': trend}|tojson }}</script>
+
+{%- else %}
+{# ═════════════ 조회 ═════════════ #}
+<section class="hero">
+  <div>
+    <h2>산업재산권 현황</h2>
+    <p>특허·실용신안·디자인·상표 전체 권리 요약입니다. 숫자를 누르면 해당 목록으로 이동합니다.</p>
+    <form class="hero-search" action="{{ url_for('patents.index') }}" method="get" role="search">
+      <input type="search" name="q" placeholder="NO·관리번호·출원번호·명칭·발명자" aria-label="특허 검색">
+      <button class="btn" type="submit">{{ icon('search') }}검색</button>
+    </form>
+  </div>
+  <div class="hero-total">{{ sc.total }}<small>건</small><div class="small" style="color:#bfdbfe; font-weight:400; font-size:12px; margin-top:6px">전체 권리</div></div>
+</section>
+
+{{ kind_tiles_row() }}
+
+<div class="dash-grid">
+  <div class="dash-col">
+    {{ count_card() }}
+    {{ status_card() }}
+  </div>
+  <div class="dash-col">
+    {{ recent_card() }}
+  </div>
+</div>
+{%- endif %}
+
+{%- if is_fin %}
+<div class="dash-grid">
+  <div class="dash-col">{{ count_card() }}</div>
+  <div class="dash-col">{{ recent_card() }}</div>
+</div>
+{%- endif %}
+{% endblock %}
+
+{% block scripts %}
+{%- if is_fin %}<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>{% endif %}
+{% endblock %}

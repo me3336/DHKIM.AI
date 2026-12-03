@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/patents.css') }}">
+{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="{{ url_for('patents.index') }}">특허 목록</a>
+  {% if p %} › <a href="{{ url_for('patents.detail', pid=p.id) }}">{{ p.label }}</a>{% endif %} › {{ '편집' if p else '새 특허' }}</div>
+{% endblock %}
+
+{%- macro val(name) -%}{%- set x = v.get(name) -%}{{ (x|ymd) if x is not none else '' }}{%- endmacro -%}
+{%- macro err(name) -%}{%- if errors.get(name) %}<span class="form-error">{{ errors[name] }}</span>{% endif -%}{%- endmacro -%}
+{%- macro text(name, label, placeholder='', wide=false, list=None) -%}
+<label class="field{% if wide %} pe-wide{% endif %}{% if errors.get(name) %} has-error{% endif %}">
+  <span>{{ label }}</span>
+  <input type="text" name="{{ name }}" value="{{ val(name) }}" placeholder="{{ placeholder }}"{% if list %} list="{{ list }}"{% endif %}>
+  {{ err(name) }}
+</label>
+{%- endmacro -%}
+{%- macro datef(name, label) -%}
+<label class="field{% if errors.get(name) %} has-error{% endif %}">
+  <span>{{ label }}</span>
+  <input type="date" name="{{ name }}" value="{{ val(name) }}" {% if name == 'abandon_date' %}x-ref="abandon"{% endif %}>
+  {{ err(name) }}
+</label>
+{%- endmacro -%}
+{%- macro sel(name, label, options, blank='(선택 안 함)') -%}
+{%- set cur = v.get(name) or '' -%}
+<label class="field{% if errors.get(name) %} has-error{% endif %}">
+  <span>{{ label }}</span>
+  <select name="{{ name }}"{% if name == 'status' %} x-model="status"{% elif name == 'kind' %} x-model="kind"{% endif %}>
+    {% if blank %}<option value="">{{ blank }}</option>{% endif %}
+    {% for o in options %}<option value="{{ o }}"{% if o == cur %} selected{% endif %}>{{ o }}</option>{% endfor %}
+    {% if cur and cur not in options %}<option value="{{ cur }}" selected>{{ cur }} (목록에 없음)</option>{% endif %}
+  </select>
+  {{ err(name) }}
+</label>
+{%- endmacro -%}
+
+{% block content %}
+{% if errors %}
+  <div class="banner banner-danger pe-banner">{{ icon('alert') }} 입력값을 확인하세요 — {{ errors|length }}개 항목에 문제가 있습니다.</div>
+{% endif %}
+<form method="post" class="pe-form" novalidate
+      x-data="{ kind: {{ (v.get('kind') or '특허')|tojson|forceescape }}, status: {{ (v.get('status') or '')|tojson|forceescape }},
+                origStatus: {{ (p.status if p else '')|tojson|forceescape }},
+                suggestions: {{ suggestions|tojson|forceescape }}, isNew: {{ 'false' if p else 'true' }} }"
+      x-init="$watch('kind', k => { if (isNew) $refs.no.value = suggestions[k] || 1 })">{{ csrf_field() }}
+  {% if p %}<input type="hidden" name="version" value="{{ p.version }}">{% endif %}
+
+  <div class="card">
+    <div class="card-head"><h3>식별</h3><span class="sub">구분 + NO 가 엑셀과 맞추는 키입니다</span></div>
+    <div class="card-body form-grid">
+      {{ sel('kind', '구분', kinds, blank=None) }}
+      <label class="field{% if errors.get('no') %} has-error{% endif %}">
+        <span>NO {% if not p %}<em class="muted">(제안: <span x-text="suggestions[kind]"></span>)</em>{% endif %}</span>
+        <input type="number" name="no" min="1" required value="{{ val('no') }}" x-ref="no">
+        {{ err('no') }}
+      </label>
+      <label class="field">
+        <span>중복순번 <em class="muted">(보통 0)</em></span>
+        <input type="number" name="dup_seq" min="0" value="{{ val('dup_seq') or 0 }}">
+      </label>
+      {{ text('mgmt_no', '관리번호') }}
+      {{ sel('status', '상태', statuses, blank='(미정)') }}
+      {{ sel('country', '국가', countries) }}
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h3>내용</h3></div>
+    <div class="card-body form-grid">
+      {{ text('title', '발명의 명칭', wide=true) }}
+      {{ text('applicants', '출원인') }}
+      {{ text('agent_name', '대리인', list='agent-list') }}
+      <datalist id="agent-list">{% for a in agents %}<option value="{{ a }}">{% endfor %}</datalist>
+      <label class="field pe-wide{% if errors.get('inventors_raw') %} has-error{% endif %}">
+        <span>발명자 <em class="muted">— 쉼표로 구분, 실발명자는 이름 뒤에 (실) 예: 홍길동(실), 김철수</em></span>
+        <input type="text" name="inventors_raw" value="{{ val('inventors_raw') }}">
+      </label>
+      {{ text('equipment', '장비') }}
+      {{ sel('business_unit', '사업부', business_units) }}
+      {{ text('remark', 'IPC / 비고', wide=true) }}
+      <label class="field{% if errors.get('family_no') %} has-error{% endif %}">
+        <span>원천특허 NO <em class="muted">(같은 구분)</em></span>
+        <input type="text" name="family_no" value="{{ v.get('family_no') or '' }}" placeholder="예: 292">
+        {{ err('family_no') }}
+      </label>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h3>일자·번호</h3></div>
+    <div class="card-body form-grid">
+      {{ datef('filed_date', '출원일') }}
+      {{ text('app_no', '출원번호') }}
+      {{ datef('reg_date', '등록일') }}
+      {{ text('reg_no', '등록번호') }}
+      {{ datef('abandon_date', '포기/소멸일') }}
+      {% if p and p.reg_date_raw %}
+        <p class="field small muted">등록일 원문: <b>{{ p.reg_date_raw }}</b> — 등록일을 입력하면 원문은 지워집니다.</p>
+      {% endif %}
+      <p class="field small text-warn" x-show="['포기','소멸','취소','말소'].includes(status) && status !== origStatus" x-cloak>
+        {{ icon('info') }} 상태를 '<span x-text="status"></span>'(으)로 바꾸면 포기/소멸일이 비어 있을 때 오늘 날짜로 채워집니다.</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h3>등록비용 직접 입력</h3><span class="sub">비워 두면 등록 원장 합계(현재 상태 기준)를 씁니다</span></div>
+    <div class="card-body form-grid">
+      <label class="field{% if errors.get('reg_cost_override') %} has-error{% endif %}">
+        <span>등록비용(원)</span>
+        <input type="text" inputmode="numeric" name="reg_cost_override" value="{{ (v.get('reg_cost_override')|won) if v.get('reg_cost_override') is number else (v.get('reg_cost_override') or '') }}" placeholder="예: 1,250,000">
+        {{ err('reg_cost_override') }}
+      </label>
+      {{ text('override_note', '사유', placeholder='예: 이전 계약금액', wide=true) }}
+    </div>
+  </div>
+
+  <div class="pe-actions">
+    <a class="btn" href="{{ url_for('patents.detail', pid=p.id) if p else url_for('patents.index') }}">취소</a>
+    <span class="spacer"></span>
+    {% if p %}<span class="muted small">버전 v{{ p.version }} · 저장 중 다른 사람이 먼저 고치면 충돌 화면이 나옵니다</span>{% endif %}
+    <button class="btn btn-primary btn-lg" type="submit">{{ icon('check') }}{{ '저장' if p else '등록' }}</button>
+  </div>
+</form>
+{% endblock %}

@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/ledger.css') }}">
+{% endblock %}
+
+{% block subtitle %}<p>결제현황 원장 — 합계(세액제외) = 수임료 + 관납료·연차료 + 송금수수료. 부가세는 합계에 포함하지 않습니다.</p>{% endblock %}
+{% block actions %}
+  <button type="button" class="btn" @click="$dispatch('ledger-annuity')">{{ icon('receipt') }}연차료 입력</button>
+  <button type="button" class="btn btn-primary" @click="$dispatch('ledger-new')">{{ icon('plus') }}원장 추가</button>
+{% endblock %}
+
+{% block content %}
+<div id="ledger-page" x-data="ledgerPage()" data-tab="{{ tab }}"
+     data-urls='{"data": "{{ url_for('ledger.data') }}", "entries": "{{ url_for('ledger.create_entry') }}", "search": "{{ url_for('ledger.patent_search') }}", "export": "{{ url_for('ledger.export_xlsx') }}"}'
+     data-annuity-agent="{{ annuity_agent }}"
+     @ledger-new.window="openNew()" @ledger-annuity.window="openAnnuity()">
+
+  <nav class="tabs">
+    {% for key, label in tabs.items() %}
+      <a class="tab{% if key == tab %} active{% endif %}" href="{{ url_for('ledger.index', tab=key) }}">{{ label }}</a>
+    {% endfor %}
+  </nav>
+
+  <form class="ledger-filters card" @submit.prevent="reload()" @change="reload()">
+    <label>연도
+      <select name="year" x-model="filters.year">
+        <option value="">전체</option>
+        {% for y in options.years %}<option value="{{ y }}" {% if filters.year == y %}selected{% endif %}>{{ y }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>대리인
+      <select name="agent" x-model="filters.agent">
+        <option value="">전체</option>
+        {% for a in options.agents %}<option value="{{ a }}" {% if filters.agent == a %}selected{% endif %}>{{ a }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>권리
+      <select name="kind" x-model="filters.kind">
+        <option value="">전체</option>
+        {% for k in options.kinds %}<option value="{{ k }}" {% if filters.kind == k %}selected{% endif %}>{{ k }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="check"><input type="checkbox" name="unpaid" x-model="filters.unpaid"> 미입금만 <span class="muted small">(입금일 없음)</span></label>
+    <label class="grow">검색
+      <input type="search" name="q" x-model="filters.q" @input.debounce.400ms="reload()" placeholder="NO·명칭·대리인·내용·비고">
+    </label>
+    <div class="row-gap">
+      <span class="muted small" x-text="countText"></span>
+      <a class="btn btn-sm" :href="exportUrl()">{{ icon('download') }}엑셀</a>
+      <button type="button" class="btn btn-sm" onclick="window.print()">{{ icon('printer') }}인쇄</button>
+    </div>
+  </form>
+
+  <div id="ledger-grid"></div>
+  <p class="help no-print">행을 더블클릭하면 수정합니다. <span class="tag tag-info">합계만</span> 은 2017년 이전처럼 합계만 있는 행, <span class="tag tag-warn">*</span> 는 원본 표식입니다. 하단 합계는 현재 보이는 행 기준입니다.</p>
+
+  {# ─────────────── 입력/수정 모달 ─────────────── #}
+  <div class="modal-root" x-show="form.open" x-cloak @keydown.escape.window="form.open = false">
+    <div class="modal-backdrop" @click="form.open = false"></div>
+    <div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="ledger-form-title">
+      <form @submit.prevent="save()">
+        <div class="modal-head">
+          <h2 id="ledger-form-title" x-text="form.title"></h2>
+          <button type="button" class="icon-btn" @click="form.open = false" aria-label="닫기">{{ icon('x') }}</button>
+        </div>
+        <div class="modal-body">
+          <div class="form-grid">
+            <label class="field"><span>원장</span>
+              <select x-model="form.data.ledger" required>
+                <option value="APP">출원</option><option value="REG">등록</option>
+              </select>
+            </label>
+            <label class="field"><span>작성일</span><input type="date" x-model="form.data.written_date"></label>
+            <div class="field picker" @click.outside="picker.open = false">
+              <span>특허 (NO·명칭 검색)</span>
+              <input type="text" x-model="picker.q" @input.debounce.250ms="searchPatents()" @focus="picker.open = picker.items.length > 0"
+                     placeholder="예: 292 또는 명칭 일부" autocomplete="off">
+              <ul class="picker-list" x-show="picker.open" x-cloak>
+                <template x-for="p in picker.items" :key="p.id">
+                  <li @click="pick(p)">
+                    <b x-text="p.kind + ' #' + p.no"></b>
+                    <span class="chip chip-sm" :class="'st-' + (p.status || '')" x-text="p.status || '미정'"></span>
+                    <span x-text="p.title || ''"></span>
+                    <small class="muted" x-text="p.country || ''"></small>
+                  </li>
+                </template>
+              </ul>
+            </div>
+            <label class="field"><span>NO</span><input type="number" x-model="form.data.no" min="0"></label>
+            <label class="field"><span>권리</span>
+              <select x-model="form.data.kind">
+                <option value="">–</option>
+                {% for k in options.kinds %}<option value="{{ k }}">{{ k }}</option>{% endfor %}
+              </select>
+            </label>
+            <label class="field"><span>대리인</span>
+              <input type="text" x-model="form.data.agent_text" list="ledger-agent-list" placeholder="지로 = 특허청 직납">
+            </label>
+            <label class="field"><span>상태</span>
+              <select x-model="form.data.status_at"><option value="">–</option><option>출원</option><option>등록</option>
+                {% for name, _c in status_codes if name not in ('출원', '등록') %}<option>{{ name }}</option>{% endfor %}
+              </select>
+            </label>
+          </div>
+          <p class="help" x-show="form.patentTitle" x-text="'명칭: ' + form.patentTitle"></p>
+          <label class="field"><span>내용</span><input type="text" x-model="form.data.content" maxlength="300"></label>
+
+          <div class="form-grid money-grid">
+            <label class="field"><span>수임료</span><input type="text" inputmode="numeric" class="num" x-model="form.data.fee" @input="onFee()"></label>
+            <label class="field"><span>부가세 <em class="muted">(자동 10%, 수정 가능)</em></span>
+              <input type="text" inputmode="numeric" class="num" x-model="form.data.vat" @input="form.vatTouched = true"></label>
+            <label class="field"><span>관납료·연차료</span><input type="text" inputmode="numeric" class="num" x-model="form.data.official_fee"></label>
+            <label class="field"><span>송금수수료</span><input type="text" inputmode="numeric" class="num" x-model="form.data.remit_fee"></label>
+            <label class="field"><span>합계(세액제외)</span>
+              <input type="text" inputmode="numeric" class="num" :value="form.data.total_only ? form.data.total : fmt(autoTotal())"
+                     @input="form.data.total = $event.target.value" :readonly="!form.data.total_only" :class="{ 'readonly': !form.data.total_only }"></label>
+            <label class="field check"><span>&nbsp;</span>
+              <span><input type="checkbox" x-model="form.data.total_only"> 합계만 입력 (2017년 이전 방식)</span></label>
+          </div>
+
+          <div class="form-grid">
+            <label class="field"><span>입금일</span><input type="date" x-model="form.data.paid_date"></label>
+            <label class="field"><span>계산서발행일</span><input type="date" x-model="form.data.invoice_date"></label>
+            <label class="field"><span>영수증발행일</span><input type="date" x-model="form.data.receipt_date"></label>
+          </div>
+          <label class="field"><span>비고</span><input type="text" x-model="form.data.note"></label>
+          <p class="form-error" x-show="form.error" x-text="form.error"></p>
+        </div>
+        <div class="modal-foot">
+          <template x-if="form.data.id">
+            <button type="button" class="btn btn-danger" @click="remove()">{{ icon('trash') }}삭제</button>
+          </template>
+          <span class="spacer"></span>
+          <button type="button" class="btn" @click="form.open = false">취소</button>
+          <button type="submit" class="btn btn-primary" :disabled="form.busy">저장</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  <datalist id="ledger-agent-list">
+    <option value="{{ annuity_agent }}">
+    {% for a in options.agents %}<option value="{{ a }}">{% endfor %}
+  </datalist>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/ledger.js') }}"></script>
+{% endblock %}

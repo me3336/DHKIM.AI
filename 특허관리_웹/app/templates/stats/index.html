@@ -1,0 +1,202 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% from "components/macros.html" import kpi_card, money, empty_state, chart_js %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+{{ chart_js() }}
+{% endblock %}
+{% block subtitle %}<p class="muted small mb-0">비용은 원장 ‘합계(세액제외)’ 기준입니다. 예산 탭의 금액은 과거 납부액으로 만든 <span class="est-label">추정</span> 값입니다.</p>{% endblock %}
+{% block actions %}
+  <a class="btn" href="{{ export_url }}">{{ icon('download') }}엑셀</a>
+  <button type="button" class="btn" onclick="window.print()">{{ icon('printer') }}인쇄</button>
+{% endblock %}
+
+{%- macro pivot_table(pv, key_label) -%}
+{%- set maxv = (pv.rows|map(attribute='total')|max) if pv.rows else 0 -%}
+<table class="table compact pivot-table sortable" data-sortable>
+  <thead><tr>
+    <th data-sort="text">{{ key_label }}</th>
+    {%- for c in pv.columns %}<th class="num" data-sort="num">{{ c.label }}</th>{% endfor %}
+    <th class="num" data-sort="num">건수</th>
+    <th class="num" data-sort="num">비중</th>
+    <th class="bar-cell no-print"></th>
+  </tr></thead>
+  <tbody>
+  {%- for r in pv.rows %}
+    <tr>
+      <td class="key" data-v="{{ r.key }}">{{ r.key }}</td>
+      {%- for c in pv.columns %}<td class="num" data-v="{{ r[c.key] }}">{{ r[c.key]|won }}</td>{% endfor %}
+      <td class="num" data-v="{{ r.count }}">{{ r.count }}</td>
+      <td class="num muted" data-v="{{ r.total }}">{{ '%.1f'|format(r.total * 100 / pv.totals.total) if pv.totals.total else '0.0' }}%</td>
+      <td class="bar-cell no-print">
+        {%- if maxv %}<div class="bar" style="width: {{ (r.total * 100 / maxv)|round(1) }}%">
+          {%- if 'APP' in r and r.total %}<span class="a" style="width: {{ (r.APP * 100 / r.total)|round(1) }}%"></span>{% endif %}
+          {%- if 'REG' in r and r.total %}<span class="r" style="width: {{ (r.REG * 100 / r.total)|round(1) }}%"></span>{% endif %}
+        </div>{% endif %}
+      </td>
+    </tr>
+  {%- endfor %}
+  </tbody>
+  <tfoot><tr>
+    <td>합계</td>
+    {%- for c in pv.columns %}<td class="num">{{ pv.totals[c.key]|won }}</td>{% endfor %}
+    <td class="num">{{ pv.totals.count }}</td><td class="num">100%</td><td class="no-print"></td>
+  </tr></tfoot>
+</table>
+{%- endmacro -%}
+
+{% block content %}
+<nav class="tabs">
+  {%- for key, label in tabs.items() %}
+    <a class="tab{% if key == tab %} active{% endif %}" href="{{ url_for('stats.index', **query(tab=key)) }}">{{ label }}</a>
+  {%- endfor %}
+</nav>
+
+{%- if tab in ('pivot', 'agents') %}
+<form class="card filter-bar" method="get" action="{{ url_for('stats.index') }}" id="stats-filters">
+  <input type="hidden" name="tab" value="{{ tab }}">
+  {%- if tab == 'pivot' %}
+  <label>기준 축
+    <select name="axis">
+      {%- for a in axes %}<option value="{{ a.key }}" {% if p.axis == a.key %}selected{% endif %}>{{ a.label }}</option>{% endfor %}
+    </select>
+  </label>
+  {%- endif %}
+  <label>원장
+    <select name="ledger">
+      {%- for k, v in ledger_opts.items() %}<option value="{{ k }}" {% if p.ledger == k %}selected{% endif %}>{{ v }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>연도 기준
+    <select name="basis">
+      {%- for k, v in basis_opts.items() %}<option value="{{ k }}" {% if p.basis == k %}selected{% endif %}>{{ v }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>시작 연도<input type="number" name="year_from" value="{{ p.year_from or '' }}" min="1990" max="2100" placeholder="처음"></label>
+  <label>끝 연도<input type="number" name="year_to" value="{{ p.year_to or '' }}" min="1990" max="2100" placeholder="끝"></label>
+  <div class="row-gap">
+    <div class="seg-links" aria-label="빠른 기간">
+      <a href="{{ url_for('stats.index', **query(year_from=today.year - 9, year_to=today.year)) }}" class="{% if p.year_from == today.year - 9 and p.year_to == today.year %}on{% endif %}">최근 10년</a>
+      <a href="{{ url_for('stats.index', **query(year_from=today.year, year_to=today.year)) }}" class="{% if p.year_from == today.year and p.year_to == today.year %}on{% endif %}">올해</a>
+      <a href="{{ url_for('stats.index', tab=tab, axis=p.axis, ledger=p.ledger, basis=p.basis) }}" class="{% if not p.year_from and not p.year_to %}on{% endif %}">전체 기간</a>
+    </div>
+    <button class="btn btn-primary btn-sm" type="submit">{{ icon('filter') }}조회</button>
+  </div>
+</form>
+
+{%- set key_label = axis_labels[p.axis] if tab == 'pivot' else '대리인' %}
+{%- if pivot.rows %}
+<div class="card mb-2 no-break">
+  <div class="card-head">
+    <h3>{{ icon('chart') }} {{ key_label }}별 비용 — {{ ledger_opts[p.ledger] }} 원장</h3>
+    <span class="sub">{{ basis_opts[p.basis] }} 기준 · {{ p.year_from or '처음' }} ~ {{ p.year_to or '끝' }} · 합계 <b>{{ pivot.totals.total|won }}원</b></span>
+  </div>
+  <div class="card-body"><div class="chart-box{% if tab == 'agents' %} tall{% endif %}"><canvas id="pivot-chart"></canvas></div></div>
+</div>
+<div class="card card-flush">
+  <div class="table-wrap">{{ pivot_table(pivot, key_label) }}</div>
+  <div class="card-foot small muted">
+    <span class="legend-dot" style="background:#60a5fa"></span>출원 <span class="legend-dot" style="background:#34d399; margin-left:8px"></span>등록 ·
+    (미연결) = 원장 NO·권리로 특허를 찾지 못한 행, (미상) = 값 없음. 머리글을 누르면 정렬합니다.
+  </div>
+</div>
+<script type="application/json" id="pivot-data">{{ {'labels': pivot.chart.labels, 'datasets': pivot.chart.datasets, 'horizontal': tab == 'agents', 'limit': 15 if tab == 'agents' else 0}|tojson }}</script>
+{%- else %}
+<div class="card">{{ empty_state('조건에 맞는 원장 행이 없습니다', '기간이나 원장 조건을 바꿔 보세요.', icon_name='chart') }}</div>
+{%- endif %}
+
+{%- else %}
+{# ─────────────── 내년 예산 ─────────────── #}
+<form class="card filter-bar" method="get" action="{{ url_for('stats.index') }}">
+  <input type="hidden" name="tab" value="budget">
+  <label>예측 연도<input type="number" name="year" value="{{ budget_year }}" min="2000" max="2100"></label>
+  <div class="row-gap"><button class="btn btn-primary btn-sm" type="submit">{{ icon('filter') }}조회</button></div>
+  <p class="help mb-0" style="flex-basis:100%">추정 순서: ① 같은 건의 최근 등록원장 연차·유지·갱신 금액 ② 같은 국가 평균 ③ 미상.
+    납기는 등록 건의 연차료 규칙으로 계산하며, 존속만료 이후 회차는 제외합니다.</p>
+</form>
+
+<div class="kpis">
+  {{ kpi_card(budget_year ~ '년 예상 연차료', budget.total.est_amount|won, '추정 · 미상 제외 합계', tone='info', icon_name='receipt', unit='원') }}
+  {{ kpi_card('납기 건수', budget.total.count, '해당 연도 회차 수', icon_name='clock', unit='건') }}
+  {{ kpi_card('금액 미상', budget.total.unknown_count, '과거 납부 기록·국가 평균 없음', tone='warn' if budget.total.unknown_count else 'good', icon_name='alert', unit='건') }}
+  {%- set peak = budget.by_month|sort(attribute='est_amount', reverse=true)|first %}
+  {{ kpi_card('최대 지출 월', (peak.key ~ '월') if peak and peak.est_amount else '–', (peak.est_amount|won ~ '원 (추정)') if peak and peak.est_amount else None, icon_name='chart') }}
+</div>
+
+{%- if budget_rows %}
+<div class="grid grid-2 mb-2">
+  <div class="card no-break">
+    <div class="card-head"><h3>{{ icon('chart') }} 월별 예상 연차료 <span class="est-label">추정</span></h3></div>
+    <div class="card-body"><div class="chart-box short"><canvas id="budget-chart"></canvas></div></div>
+  </div>
+  <div class="card card-flush no-break">
+    <div class="card-head"><h3>국가별 합계</h3><a class="btn btn-sm btn-ghost no-print" href="{{ url_for('stats.export_xlsx', **query(tab='budget')) }}">{{ icon('download') }}엑셀</a></div>
+    <table class="table compact">
+      <thead><tr><th>국가</th><th class="num">건수</th><th class="num">예상금액</th><th class="num">미상</th></tr></thead>
+      <tbody>{% for g in budget.by_country %}<tr><td>{{ g.key }}</td><td class="num">{{ g.count }}</td><td class="num">{{ g.est_amount|won }}</td><td class="num{% if g.unknown_count %} text-warn{% endif %}">{{ g.unknown_count or '' }}</td></tr>{% endfor %}</tbody>
+      <tfoot><tr><td>합계</td><td class="num">{{ budget.total.count }}</td><td class="num">{{ budget.total.est_amount|won }}</td><td class="num">{{ budget.total.unknown_count or '' }}</td></tr></tfoot>
+    </table>
+  </div>
+</div>
+<div class="grid grid-2 mb-2">
+  <div class="card card-flush no-break">
+    <div class="card-head"><h3>사업부별 합계</h3></div>
+    <table class="table compact">
+      <thead><tr><th>사업부</th><th class="num">건수</th><th class="num">예상금액</th><th class="num">미상</th></tr></thead>
+      <tbody>{% for g in budget.by_business_unit %}<tr><td>{{ g.key }}</td><td class="num">{{ g.count }}</td><td class="num">{{ g.est_amount|won }}</td><td class="num{% if g.unknown_count %} text-warn{% endif %}">{{ g.unknown_count or '' }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  <div class="card card-flush no-break">
+    <div class="card-head"><h3>월별 합계</h3></div>
+    <table class="table compact">
+      <thead><tr><th>월</th><th class="num">건수</th><th class="num">예상금액</th><th class="num">미상</th></tr></thead>
+      <tbody>
+      {%- for g in budget.by_month %}
+        <tr class="{% if not g.count %}muted-row{% endif %}"><td>{{ g.key }}월</td><td class="num">{{ g.count or '·' }}</td>
+          <td class="num">{{ g.est_amount|won if g.est_amount else '·' }}</td><td class="num{% if g.unknown_count %} text-warn{% endif %}">{{ g.unknown_count or '' }}</td></tr>
+      {%- endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card card-flush">
+  <div class="card-head">
+    <h3>{{ budget_year }}년 납기 상세 <span class="est-label">추정</span></h3>
+    <span class="sub">{{ budget_rows|length }}건 · 노란 행 = 금액 미상 · 머리글을 누르면 정렬</span>
+  </div>
+  <div class="table-wrap">
+  <table class="table compact sortable" data-sortable>
+    <thead><tr>
+      <th class="right" data-sort="num">NO</th><th data-sort="text">구분</th><th data-sort="text">국가</th><th data-sort="text">사업부</th>
+      <th data-sort="text">명칭</th><th data-sort="text">납기</th><th data-sort="text">회차</th>
+      <th class="num" data-sort="num">예상금액</th><th data-sort="text">근거</th>
+    </tr></thead>
+    <tbody>
+    {%- for r in budget_rows %}
+      <tr class="{% if r.est_amount is none %}is-unknown{% endif %}">
+        <td class="right num" data-v="{{ r.no }}"><a href="{{ url_for('patents.detail', pid=r.patent_id) }}">{{ r.no }}</a></td>
+        <td>{{ r.kind }}</td><td>{{ r.country|dash }}</td><td>{{ r.business_unit|dash }}</td>
+        <td class="title-cell"><a href="{{ url_for('patents.detail', pid=r.patent_id) }}" title="{{ r.title or '' }}">{{ r.title|dash }}</a></td>
+        <td class="nowrap num" data-v="{{ r.due_date|ymd }}">{{ r.due_date|ymd }}</td>
+        <td class="nowrap">{{ r.label }}</td>
+        <td class="num" data-v="{{ r.est_amount if r.est_amount is not none else -1 }}">{{ money(r.est_amount) }}</td>
+        <td data-v="{{ r.basis }}"><span class="basis-chip basis-{{ r.basis }}"
+            {%- if r.basis_ref %} title="{{ r.basis_ref.written_date|ymd }} {{ r.basis_ref.content or '' }}"{% endif %}>{{ r.basis_label }}</span></td>
+      </tr>
+    {%- endfor %}
+    </tbody>
+    <tfoot><tr><td colspan="7">합계 ({{ budget.total.count }}건, 미상 {{ budget.total.unknown_count }}건)</td><td class="num">{{ budget.total.est_amount|won }}</td><td></td></tr></tfoot>
+  </table>
+  </div>
+</div>
+<script type="application/json" id="budget-data">{{ {'labels': budget.by_month|map(attribute='key')|map('string')|list, 'amounts': budget.by_month|map(attribute='est_amount')|list, 'counts': budget.by_month|map(attribute='count')|list}|tojson }}</script>
+{%- else %}
+<div class="card">{{ empty_state(budget_year ~ '년에 납기가 도래하는 등록 건이 없습니다', '등록 상태·등록일·연차료 규칙을 확인하세요.', icon_name='receipt') }}</div>
+{%- endif %}
+{%- endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/stats.js') }}"></script>
+{% endblock %}

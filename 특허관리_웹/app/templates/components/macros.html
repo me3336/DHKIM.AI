@@ -1,0 +1,101 @@
+{#- 공통 UI 매크로.
+    {% from "components/macros.html" import status_chip, kpi_card, dday_badge, pagination, empty_state, modal, money, chart_js %}
+-#}
+{%- from "components/icons.html" import icon -%}
+
+{#- 상태 칩: code_status 색 (base.html <style id="status-colors">) -#}
+{%- macro status_chip(status, small=false) -%}
+{%- if status -%}
+<span class="chip st-{{ status }}{% if small %} chip-sm{% endif %}">{{ status }}</span>
+{%- else -%}
+<span class="chip chip-empty{% if small %} chip-sm{% endif %}">미정</span>
+{%- endif -%}
+{%- endmacro -%}
+
+{#- KPI 카드. tone: None|'good'|'warn'|'danger'|'info' -#}
+{%- macro kpi_card(label, value, sub=None, tone=None, href=None, icon_name=None, unit='') -%}
+{%- set tag = 'a' if href else 'div' -%}
+<{{ tag }} class="kpi{% if tone %} kpi-{{ tone }}{% endif %}"{% if href %} href="{{ href }}"{% endif %}>
+  <div class="kpi-label">{% if icon_name %}{{ icon(icon_name) }}{% endif %}{{ label }}</div>
+  <div class="kpi-value">{{ value }}{% if unit %}<small>{{ unit }}</small>{% endif %}</div>
+  {%- if sub %}<div class="kpi-sub">{{ sub }}</div>{% endif %}
+</{{ tag }}>
+{%- endmacro -%}
+
+{#- D-day 배지. band: overdue|d30|d90|later|none (services.deadlines.band_for 와 같은 경계) -#}
+{%- macro dday_badge(dday, band=None, note=None) -%}
+{%- if dday is none -%}
+<span class="dday band-none" {% if note %}title="{{ note }}"{% endif %}>{{ note or '–' }}</span>
+{%- else -%}
+{%- set b = band or ('overdue' if dday < 0 else 'd30' if dday <= 30 else 'd90' if dday <= 90 else 'later') -%}
+<span class="dday band-{{ b }}" {% if note %}title="{{ note }}"{% endif %}>
+  {%- if dday < 0 %}D+{{ -dday }}{% elif dday == 0 %}D-DAY{% else %}D-{{ dday }}{% endif -%}
+</span>
+{%- endif -%}
+{%- endmacro -%}
+
+{#- 금액(원). viewer 에게는 mask 로 키가 빠져 none 이 오므로 '–' -#}
+{%- macro money(v, unit='') -%}
+{%- if v is none or v == '' -%}<span class="muted">–</span>{%- else -%}<span class="num">{{ v|won }}{{ unit }}</span>{%- endif -%}
+{%- endmacro -%}
+
+{#- 페이지네이션: 현재 쿼리스트링 유지, page 만 교체 -#}
+{%- macro pagination(page, pages, param='page') -%}
+{%- if pages and pages > 1 -%}
+{%- set base = dict(request.view_args or {}) -%}
+{%- set _ = base.update(request.args.to_dict()) -%}
+<nav class="pagination" aria-label="페이지">
+  {%- macro _link(p, label, disabled=false, current=false) -%}
+    {%- set _ = base.update({param: p}) -%}
+    {%- if disabled or current -%}
+      <span class="page{% if current %} current{% endif %}{% if disabled %} disabled{% endif %}">{{ label }}</span>
+    {%- else -%}
+      <a class="page" href="{{ url_for(request.endpoint, **base) }}">{{ label }}</a>
+    {%- endif -%}
+  {%- endmacro -%}
+  {{ _link(page - 1, '‹ 이전', disabled=page <= 1) }}
+  {%- set start = [1, page - 3]|max -%}
+  {%- set end = [pages, page + 3]|min -%}
+  {%- if start > 1 %}{{ _link(1, 1) }}{% if start > 2 %}<span class="page gap">…</span>{% endif %}{% endif -%}
+  {%- for p in range(start, end + 1) %}{{ _link(p, p, current=(p == page)) }}{% endfor -%}
+  {%- if end < pages %}{% if end < pages - 1 %}<span class="page gap">…</span>{% endif %}{{ _link(pages, pages) }}{% endif -%}
+  {{ _link(page + 1, '다음 ›', disabled=page >= pages) }}
+</nav>
+{%- endif -%}
+{%- endmacro -%}
+
+{#- 빈 상태 -#}
+{%- macro empty_state(title='데이터가 없습니다', message=None, action_url=None, action_label=None, icon_name='inbox') -%}
+<div class="empty">
+  <div class="empty-icon">{{ icon(icon_name) }}</div>
+  <div class="empty-title">{{ title }}</div>
+  {%- if message %}<div class="empty-msg">{{ message }}</div>{% endif %}
+  {%- if action_url %}<a class="btn btn-primary" href="{{ action_url }}">{{ action_label or '바로가기' }}</a>{% endif %}
+</div>
+{%- endmacro -%}
+
+{#- 모달 (Alpine). 열기: $dispatch('open-modal', 'id') / 닫기: $dispatch('close-modal', 'id')
+    {% call modal('edit-ledger', '원장 수정', size='lg') %} ...본문... {% endcall %} -#}
+{%- macro modal(id, title, size='md', footer=true) -%}
+<div class="modal-root" id="modal-{{ id }}" x-data="{ open: false }" x-show="open" x-cloak
+     @open-modal.window="if ($event.detail === '{{ id }}') open = true"
+     @close-modal.window="if ($event.detail === '{{ id }}') open = false"
+     @keydown.escape.window="open = false">
+  <div class="modal-backdrop" @click="open = false"></div>
+  <div class="modal modal-{{ size }}" role="dialog" aria-modal="true" aria-labelledby="modal-{{ id }}-title">
+    <div class="modal-head">
+      <h2 id="modal-{{ id }}-title">{{ title }}</h2>
+      <button type="button" class="icon-btn" @click="open = false" aria-label="닫기">{{ icon('x') }}</button>
+    </div>
+    <div class="modal-body">{{ caller() }}</div>
+    {%- if footer %}
+    <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn" @click="open = false">닫기</button></div>
+    {%- endif %}
+  </div>
+</div>
+{%- endmacro -%}
+
+{#- Chart.js 로드 (필요한 화면의 {% block head %} 안에서 호출) -#}
+{%- macro chart_js() -%}
+<script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+{%- endmacro -%}

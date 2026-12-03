@@ -1,0 +1,66 @@
+{#- 특허 목록 우측 드로어 (HTMX 로 #drawer-slot 에 삽입). info 는 역할 마스킹된 dict. -#}
+{%- from "components/icons.html" import icon -%}
+{%- from "components/macros.html" import status_chip, dday_badge, money -%}
+<div class="pl-drawer-backdrop" @click="closeDrawer()"></div>
+<aside class="drawer pl-drawer" role="dialog" aria-modal="false" aria-labelledby="drawer-title" tabindex="-1">
+  <div class="drawer-head">
+    <div class="pl-drawer-title">
+      <div class="row-gap small">
+        <span class="tag">{{ p.kind }}</span>
+        <b class="num">NO {{ p.no }}{% if p.dup_seq %}-{{ p.dup_seq }}{% endif %}</b>
+        {{ status_chip(p.status, small=true) }}
+        {% if p.country %}<span class="muted">{{ p.country }}</span>{% endif %}
+        {% if p.deleted_at %}<span class="tag tag-danger">삭제됨</span>{% endif %}
+      </div>
+      <h2 id="drawer-title">{{ p.title or '(명칭 없음)' }}</h2>
+    </div>
+    <span class="spacer"></span>
+    <a class="btn btn-primary btn-sm" href="{{ url_for('patents.detail', pid=p.id) }}">전체 보기</a>
+    {% if can('admin') %}<a class="btn btn-sm" href="{{ url_for('patents.edit', pid=p.id) }}">{{ icon('edit') }}편집</a>{% endif %}
+    <button type="button" class="icon-btn" @click="closeDrawer()" aria-label="닫기">{{ icon('x') }}</button>
+  </div>
+  <div class="drawer-body">
+    {% if deadline is defined or costs is defined %}
+    <div class="pl-drawer-kpis">
+      {% if costs is defined %}
+        <div class="pl-mini"><span>출원비용</span><b>{{ money(costs.app if costs else none) }}</b></div>
+        <div class="pl-mini"><span>등록비용{% if costs and costs.reg_overridden %} <em class="muted">(직접입력)</em>{% endif %}</span><b>{{ money(costs.reg if costs else none) }}</b></div>
+      {% endif %}
+      {% if deadline is defined %}
+        <div class="pl-mini"><span>다음 납기</span>
+          {% if deadline and deadline.next_due %}
+            <b>{{ deadline.next_due|ymd }} {{ dday_badge(deadline.dday, deadline.band) }}</b>
+            {% if deadline.year_no %}<small class="muted">{{ deadline.year_no }}회차</small>{% endif %}
+          {% elif deadline %}<b class="muted">{{ deadline.note or '해당없음' }}</b>
+          {% else %}<b class="muted">계산 준비 중</b>{% endif %}
+        </div>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <dl class="dl">
+      <dt>관리번호</dt><dd>{{ p.mgmt_no|dash }}</dd>
+      <dt>출원</dt><dd>{{ p.filed_date|ymd|dash }} · <span class="num">{{ p.app_no|dash }}</span></dd>
+      <dt>등록</dt><dd>{{ (p.reg_date|ymd) or p.reg_date_raw or '–' }} · <span class="num">{{ p.reg_no|dash }}</span></dd>
+      <dt>출원인</dt><dd>{{ p.applicants|dash }}</dd>
+      <dt>대리인</dt><dd>{{ p.agent_name|dash }}</dd>
+      <dt>발명자</dt>
+      <dd>
+        {% if p.inventors %}
+          {% for pi in p.inventors %}<span class="tag{% if pi.role == 'REAL' %} tag-real{% endif %}">{{ pi.person.name if pi.person else pi.raw_token }}{% if pi.role == 'REAL' %} · 실{% endif %}</span> {% endfor %}
+        {% else %}{{ p.inventors_raw|dash }}{% endif %}
+      </dd>
+      <dt>장비</dt><dd>{{ p.equipment|dash }}</dd>
+      <dt>사업부</dt><dd>{{ p.business_unit|dash }}</dd>
+      <dt>IPC/비고</dt><dd>{{ p.remark|dash }}</dd>
+      {% if p.family_parent %}
+      <dt>원천특허</dt><dd><a href="{{ url_for('patents.detail', pid=p.family_parent.id) }}">{{ p.family_parent.label }} {{ p.family_parent.title or '' }}</a></dd>
+      {% elif p.family_raw %}
+      <dt>원천특허</dt><dd>{{ p.family_raw }}</dd>
+      {% endif %}
+      {% if p.abandon_date %}<dt>포기/소멸일</dt><dd>{{ p.abandon_date|ymd }}</dd>{% endif %}
+      {% if attach_count is defined %}<dt>첨부</dt><dd><a href="{{ url_for('patents.detail', pid=p.id) }}#attach">{{ attach_count }}개</a></dd>{% endif %}
+    </dl>
+    <p class="muted small mt-2">↑↓ 다음/이전 특허 · Enter 전체 보기 · Esc 닫기</p>
+  </div>
+</aside>

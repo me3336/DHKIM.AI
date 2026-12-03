@@ -1,0 +1,368 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% from "components/macros.html" import status_chip, dday_badge, money, empty_state %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/patents.css') }}">
+{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="{{ url_for('patents.index') }}">특허 목록</a> › {{ p.label }}</div>
+{% endblock %}
+
+{% block subtitle %}
+<div class="row-gap small pd-sub">
+  <span class="tag">{{ p.kind }}</span>
+  {{ status_chip(p.status) }}
+  {% if p.country %}<span>{{ p.country }}</span>{% endif %}
+  {% if p.mgmt_no %}<span class="muted">관리번호 {{ p.mgmt_no }}</span>{% endif %}
+  {% if p.business_unit %}<span class="muted">· {{ p.business_unit }}</span>{% endif %}
+  <span class="muted">· 수정 {{ p.updated_at|ymdhm }} (v{{ p.version }})</span>
+</div>
+{% endblock %}
+
+{% block actions %}
+  <a class="btn" href="{{ url_for('patents.index') }}">목록</a>
+  {% if can('admin') %}
+    {% if p.deleted_at %}
+      <form method="post" action="{{ url_for('patents.restore', pid=p.id) }}" class="inline"
+            onsubmit="return confirm('{{ p.label }} 을(를) 복원할까요?')">{{ csrf_field() }}
+        <button class="btn btn-primary" type="submit">{{ icon('history') }}복원</button>
+      </form>
+    {% else %}
+      <a class="btn btn-primary" href="{{ url_for('patents.edit', pid=p.id) }}">{{ icon('edit') }}편집</a>
+      <form method="post" action="{{ url_for('patents.delete', pid=p.id) }}" class="inline"
+            onsubmit="return confirm('{{ p.label }} 을(를) 삭제할까요?\n목록에서 사라지며, 관리자가 복원할 수 있습니다.')">{{ csrf_field() }}
+        <button class="btn btn-ghost text-danger" type="submit">{{ icon('trash') }}삭제</button>
+      </form>
+    {% endif %}
+  {% endif %}
+{% endblock %}
+
+{% block banner %}
+  {% if p.deleted_at %}
+    <div class="banner banner-danger">{{ icon('trash') }} 이 특허는 {{ p.deleted_at|ymdhm }} 에 삭제되었습니다. 목록·집계에서 제외됩니다.</div>
+  {% endif %}
+{% endblock %}
+
+
+{% block content %}
+{% set fin = can('finance') %}
+{% set tabs = ['basic', 'people'] + (['cost', 'deadline', 'attach'] if fin else []) + ['history'] %}
+<div x-data='patentDetail({{ tabs|tojson }})'>
+  <h2 class="pd-title">{{ p.title or '(명칭 없음)' }}</h2>
+  <nav class="tabs" role="tablist">
+    <a href="#basic" class="tab" :class="{ active: tab === 'basic' }" @click.prevent="go('basic')" role="tab">기본정보</a>
+    <a href="#people" class="tab" :class="{ active: tab === 'people' }" @click.prevent="go('people')" role="tab">발명자·포상<span class="count">{{ inventors|length }}</span></a>
+    {% if fin %}
+    <a href="#cost" class="tab" :class="{ active: tab === 'cost' }" @click.prevent="go('cost')" role="tab">비용</a>
+    <a href="#deadline" class="tab" :class="{ active: tab === 'deadline' }" @click.prevent="go('deadline')" role="tab">기한
+      {% if deadline and deadline.dday is not none and deadline.dday <= 90 %}<span class="count">{{ dday_badge(deadline.dday, deadline.band) }}</span>{% endif %}</a>
+    <a href="#attach" class="tab" :class="{ active: tab === 'attach' }" @click.prevent="go('attach')" role="tab">첨부<span class="count">{{ attachments|length }}</span></a>
+    {% endif %}
+    <a href="#history" class="tab" :class="{ active: tab === 'history' }" @click.prevent="go('history')" role="tab">이력<span class="count">{{ history|length }}</span></a>
+  </nav>
+
+  {# ───────── 기본정보 ───────── #}
+  <section x-show="tab === 'basic'" role="tabpanel">
+    <div class="grid grid-2">
+      <div class="card">
+        <div class="card-head"><h3>출원·등록</h3></div>
+        <div class="card-body">
+          <dl class="dl">
+            <dt>구분 / NO</dt><dd>{{ p.kind }} · <b class="num">{{ p.no }}{% if p.dup_seq %}-{{ p.dup_seq }}{% endif %}</b></dd>
+            <dt>상태</dt><dd>{{ status_chip(p.status) }}</dd>
+            <dt>관리번호</dt><dd>{{ p.mgmt_no|dash }}</dd>
+            <dt>출원일</dt><dd class="num">{{ p.filed_date|ymd|dash }}</dd>
+            <dt>출원번호</dt><dd class="num">{{ p.app_no|dash }}</dd>
+            <dt>등록일</dt><dd class="num">{{ p.reg_date|ymd|dash }}{% if p.reg_date_raw %} <span class="tag tag-warn" title="원본 엑셀 값">원문: {{ p.reg_date_raw }}</span>{% endif %}</dd>
+            <dt>등록번호</dt><dd class="num">{{ p.reg_no|dash }}</dd>
+            <dt>국가</dt><dd>{{ p.country|dash }}</dd>
+            <dt>포기/소멸일</dt><dd class="num">{{ p.abandon_date|ymd|dash }}</dd>
+          </dl>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>내용·관리</h3></div>
+        <div class="card-body">
+          <dl class="dl">
+            <dt>명칭</dt><dd>{{ p.title|dash }}</dd>
+            <dt>출원인</dt><dd>{{ p.applicants|dash }}</dd>
+            <dt>대리인</dt><dd>{% if p.agent %}<a href="{{ url_for('agents.index') }}">{{ p.agent_name }}</a>{% else %}{{ p.agent_name|dash }}{% endif %}</dd>
+            <dt>발명자(원문)</dt><dd>{{ p.inventors_raw|dash }}</dd>
+            <dt>장비</dt><dd>{{ p.equipment|dash }}</dd>
+            <dt>사업부</dt><dd>{{ p.business_unit|dash }}</dd>
+            <dt>IPC/비고</dt><dd>{{ p.remark|dash }}</dd>
+            {% if 'override_note' in info and info.override_note %}<dt>등록비용 메모</dt><dd>{{ info.override_note }}</dd>{% endif %}
+          </dl>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>패밀리</h3><span class="sub">원천특허 · 이 특허를 원천으로 하는 특허</span></div>
+      <div class="card-body">
+        {% if not p.family_parent and not children and not p.family_raw %}
+          <p class="muted small mb-0">연결된 패밀리가 없습니다.</p>
+        {% else %}
+          <ul class="pd-family">
+            {% if p.family_parent %}
+              <li><span class="tag tag-info">원천</span> <a href="{{ url_for('patents.detail', pid=p.family_parent.id) }}">{{ p.family_parent.label }}</a> {{ p.family_parent.title or '' }} {{ status_chip(p.family_parent.status, small=true) }}</li>
+            {% elif p.family_raw %}
+              <li><span class="tag tag-warn">원천</span> {{ p.family_raw }} <span class="muted small">(연결되지 않음)</span></li>
+            {% endif %}
+            <li class="pd-family-self"><span class="tag">현재</span> {{ p.label }} {{ p.title or '' }}</li>
+            {% for c in children %}
+              <li class="pd-family-child"><span class="tag">파생</span> <a href="{{ url_for('patents.detail', pid=c.id) }}">{{ c.label }}</a> {{ c.title or '' }} {{ c.country or '' }} {{ status_chip(c.status, small=true) }}</li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if raw is defined %}
+    <details class="card pd-raw">
+      <summary class="card-head"><h3>원본값 보기</h3><span class="sub">가져온 엑셀 행 그대로 (관리자){% if p.source_row %} · 원본 {{ p.source_row }}행{% endif %}</span></summary>
+      <div class="card-body">
+        <table class="table pd-raw-table">
+          {% if raw is mapping %}
+            {% for k, v in raw.items() %}<tr><th>{{ k }}</th><td>{{ v if v is not none else '' }}</td></tr>{% endfor %}
+          {% else %}<tr><td>{{ raw }}</td></tr>{% endif %}
+        </table>
+      </div>
+    </details>
+    {% endif %}
+  </section>
+
+  {# ───────── 발명자·포상 ───────── #}
+  <section x-show="tab === 'people'" x-cloak role="tabpanel">
+    <div class="grid grid-2">
+      <div class="card">
+        <div class="card-head"><h3>발명자</h3><span class="sub">실 = 실발명자 · 명목 = 명목상 발명자</span></div>
+        <div class="card-body">
+          {% if inventors %}
+          <table class="table">
+            <thead><tr><th>#</th><th>이름</th><th>구분</th><th class="right">지분</th></tr></thead>
+            <tbody>
+            {% for pi in inventors %}
+              <tr>
+                <td class="muted">{{ loop.index }}</td>
+                <td>{% if pi.person %}<a href="{{ url_for('people.index') }}?q={{ pi.person.name|urlencode }}">{{ pi.person.name }}</a>{% else %}{{ pi.raw_token }}{% endif %}
+                    {% if pi.person and pi.person.dept %}<span class="muted small">{{ pi.person.dept }}</span>{% endif %}</td>
+                <td>{% if pi.role == 'REAL' %}<span class="tag tag-real">실</span>{% else %}<span class="tag">명목</span>{% endif %}</td>
+                <td class="right num">{{ (pi.share_pct ~ '%') if pi.share_pct is not none else '' }}</td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+          {% elif p.inventors_raw %}
+            <p class="small">{{ p.inventors_raw }}</p>
+            <p class="muted small mb-0">발명자 연결이 아직 만들어지지 않았습니다. (원문만 표시)</p>
+          {% else %}
+            {{ empty_state('발명자 정보가 없습니다', icon_name='users') }}
+          {% endif %}
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>포상</h3>{% if not fin %}<span class="sub">금액은 재경·관리자 권한에서 보입니다</span>{% endif %}</div>
+        <div class="card-body">
+          {% if rewards %}
+          <table class="table">
+            <thead><tr><th>구분</th><th>상태</th>{% if fin %}<th class="right">금액</th>{% endif %}<th>지급일</th><th>대상</th></tr></thead>
+            <tbody>
+            {% for r in rewards %}
+              <tr>
+                <td>{{ '출원' if r.type == 'APP' else '등록' }}</td>
+                <td><span class="tag{% if r.status == '지급' %} tag-real{% elif r.status == '거절' %} tag-danger{% elif r.status == '미정' %} tag-warn{% endif %}">{{ r.status }}</span></td>
+                {% if fin %}<td class="right">{{ money(r.amount) }}</td>{% endif %}
+                <td class="num">{{ (r.paid_date|ymd) or r.paid_raw or '–' }}</td>
+                <td>{{ r.person or '발명자 전체' }}</td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+          {% else %}
+            <p class="muted small mb-0">포상 기록이 없습니다.</p>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  {% if fin %}
+  {# ───────── 비용 ───────── #}
+  <section x-show="tab === 'cost'" x-cloak role="tabpanel">
+    <div class="kpis pd-kpis">
+      <div class="kpi"><div class="kpi-label">출원비용</div><div class="kpi-value">{{ money(costs.app if costs else none) }}<small>원</small></div>
+        <div class="kpi-sub">출원 원장 합계</div></div>
+      <div class="kpi{% if costs and costs.reg_overridden %} kpi-warn{% endif %}"><div class="kpi-label">등록비용</div>
+        <div class="kpi-value">{{ money(costs.reg if costs else none) }}<small>원</small></div>
+        <div class="kpi-sub">{% if costs and costs.reg_overridden %}직접 입력값{% if info.override_note %} — {{ info.override_note }}{% endif %}{% else %}등록 원장 중 현재 상태({{ p.status or '-' }}) 행 합계{% endif %}</div></div>
+      <div class="kpi kpi-info"><div class="kpi-label">합계</div><div class="kpi-value">{{ money((costs.app + costs.reg) if costs else none) }}<small>원</small></div>
+        <div class="kpi-sub">{% if costs and costs.estimated %}<span class="tag tag-estimate">원장 기준 임시 계산</span>{% else %}출원 + 등록{% endif %}</div></div>
+    </div>
+    <div class="card card-flush">
+      <div class="card-head"><h3>원장 내역</h3>
+        <a class="btn btn-sm" href="{{ url_for('ledger.index') }}?no={{ p.no }}&kind={{ p.kind|urlencode }}">{{ icon('receipt') }}비용 원장에서 보기</a></div>
+      <div class="card-body">
+        {% if breakdown %}
+        <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>원장</th><th>작성일</th><th>내용</th><th>대리인</th><th>상태</th><th class="right">합계</th><th>포함</th><th>사유</th></tr></thead>
+          <tbody>
+          {% for r in breakdown %}
+            <tr class="{% if not r.included %}pd-excluded{% endif %}">
+              <td><span class="tag{% if r.ledger == 'APP' %} tag-info{% endif %}">{{ '출원' if r.ledger == 'APP' else '등록' }}</span></td>
+              <td class="num nowrap">{{ r.written_date|ymd|dash }}</td>
+              <td>{{ r.content|dash }}</td>
+              <td>{{ r.agent_text|dash }}</td>
+              <td>{{ r.status_at|dash }}</td>
+              <td class="right">{{ money(r.total) }}</td>
+              <td>{% if r.included %}<span class="text-good">{{ icon('check') }}</span>{% else %}<span class="muted">제외</span>{% endif %}</td>
+              <td class="small muted">{{ r.reason or '' }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        </div>
+        {% else %}
+          {{ empty_state('원장 내역이 없습니다', '이 특허의 (구분, NO)로 기록된 결제 내역이 없습니다.', icon_name='receipt') }}
+        {% endif %}
+      </div>
+    </div>
+  </section>
+
+  {# ───────── 기한 ───────── #}
+  <section x-show="tab === 'deadline'" x-cloak role="tabpanel">
+    <div class="kpis pd-kpis">
+      <div class="kpi"><div class="kpi-label">존속만료일</div>
+        <div class="kpi-value pd-date">{{ (deadline.expiry_date|ymd) if deadline and deadline.expiry_date else ('무기한(갱신)' if p.kind == '상표' and deadline else '–') }}</div>
+        <div class="kpi-sub">{{ p.kind }} · {{ p.country or '' }}</div></div>
+      <div class="kpi"><div class="kpi-label">다음 납기</div>
+        <div class="kpi-value pd-date">{% if deadline and deadline.next_due %}{{ deadline.next_due|ymd }}{% else %}–{% endif %}</div>
+        <div class="kpi-sub">{% if deadline and deadline.next_due %}{{ dday_badge(deadline.dday, deadline.band) }}{% if deadline.year_no %} · {{ deadline.year_no }}회차{% endif %}{% elif deadline %}{{ deadline.note or '해당없음' }}{% else %}기한 계산 기능 준비 중{% endif %}</div></div>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="card">
+        <div class="card-head"><h3>납기 처리 기록</h3></div>
+        <div class="card-body">
+          <form method="post" action="{{ url_for('patents.deadline_ack', pid=p.id) }}" class="pd-ack-form">{{ csrf_field() }}
+            <label class="field"><span>납기일</span>
+              <input type="date" name="due_date" required value="{{ (deadline.next_due|ymd) if deadline and deadline.next_due else '' }}"></label>
+            <label class="field"><span>메모 <em class="muted">(선택)</em></span><input type="text" name="note" maxlength="200" placeholder="예: 마크프로 송금 완료"></label>
+            <div class="row-gap">
+              {% for st in ack_states %}
+                <button class="btn btn-sm{% if st == '납부완료' %} btn-primary{% elif st == '포기예정' %} btn-danger{% endif %}" type="submit" name="state" value="{{ st }}"
+                        {% if st == '포기예정' %}onclick="return confirm('이 납기를 포기예정으로 기록할까요?')"{% endif %}>{{ st }}</button>
+              {% endfor %}
+            </div>
+            <p class="footnote">'납부완료'로 기록한 회차는 다음 회차로 넘어갑니다.</p>
+          </form>
+          {% if acks %}
+          <table class="table mt-2">
+            <thead><tr><th>납기일</th><th>처리</th><th>메모</th><th>기록</th><th></th></tr></thead>
+            <tbody>
+            {% for a in acks %}
+              <tr>
+                <td class="num">{{ a.due_date|ymd }}</td>
+                <td><span class="tag{% if a.state == '납부완료' %} tag-real{% elif a.state == '포기예정' %} tag-danger{% else %} tag-warn{% endif %}">{{ a.state }}</span></td>
+                <td class="small">{{ a.note or '' }}</td>
+                <td class="small muted">{{ a.ts|ymdhm }}{% if a.actor %} · {{ a.actor }}{% endif %}</td>
+                <td><form method="post" action="{{ url_for('patents.deadline_ack_delete', pid=p.id, aid=a.id) }}"
+                          onsubmit="return confirm('이 기록을 취소할까요?')">{{ csrf_field() }}<button class="icon-btn" type="submit" title="기록 취소" aria-label="기록 취소">{{ icon('x') }}</button></form></td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+          {% endif %}
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>납기 일정</h3><a class="btn btn-sm btn-ghost" href="{{ url_for('deadlines.index') }}">{{ icon('clock') }}기한 관리</a></div>
+        <div class="card-body">
+          {% if schedule %}
+            <ol class="pd-timeline">
+            {% set next_due = deadline.next_due if deadline else none %}
+            {% for it in schedule %}
+              <li class="{% if it.ack_state %}is-{{ it.ack_state }}{% endif %}{% if next_due and it.due_date == next_due %} is-next{% endif %}">
+                <span class="num">{{ it.due_date|ymd }}</span>
+                <span class="muted small">{{ it.label or ((it.year_no ~ '회차') if it.year_no else '') }}</span>
+                {% if it.ack_state %}<span class="tag{% if it.paid %} tag-real{% elif it.ack_state == '포기예정' %} tag-danger{% else %} tag-warn{% endif %}">{{ it.ack_state }}</span>
+                {% elif it.dday is not none %}{{ dday_badge(it.dday, it.band) }}{% endif %}
+              </li>
+            {% endfor %}
+            </ol>
+          {% else %}
+            <p class="muted small mb-0">{% if deadline %}{{ deadline.note or '표시할 일정이 없습니다.' }}{% else %}기한 계산 기능이 준비되면 회차별 일정이 표시됩니다.{% endif %}</p>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  {# ───────── 첨부 ───────── #}
+  <section x-show="tab === 'attach'" x-cloak role="tabpanel"
+           x-data='attachUploader({{ url_for("patents.upload", pid=p.id)|tojson }}, {{ url_for("patents.attachments", pid=p.id)|tojson }}, {{ max_mb }}, {{ allowed_exts|tojson }})'>
+    {% if not p.deleted_at %}
+    <div class="pd-drop" :class="{ over: over, busy: busy }"
+         @dragover.prevent="over = true" @dragleave.prevent="over = false" @drop.prevent="onDrop($event)">
+      <div class="pd-drop-icon">{{ icon('upload') }}</div>
+      <div><b>파일을 여기로 끌어다 놓거나</b> <button type="button" class="btn btn-sm" @click="pick()">파일 선택</button></div>
+      <div class="muted small">{{ allowed_exts|join(', ') }} · 파일당 {{ max_mb }}MB · 여러 개 가능 · 같은 파일은 자동으로 건너뜁니다</div>
+      <label class="small">분류
+        <select x-model="category">{% for c in categories %}<option>{{ c }}</option>{% endfor %}</select></label>
+      <input type="file" x-ref="file" multiple hidden accept="{% for e in allowed_exts %}.{{ e }}{% if not loop.last %},{% endif %}{% endfor %}" @change="onPick($event)">
+      <div x-show="busy" class="small">올리는 중…</div>
+    </div>
+    {% endif %}
+    <div class="grid pd-attach-grid" :class="{ 'with-preview': preview }">
+      {% include "patents/_attachments.html" %}
+      <div class="card pd-preview" x-show="preview" x-cloak>
+        <div class="card-head"><h3 x-text="preview && preview.name"></h3>
+          <div class="row-gap">
+            <a class="btn btn-sm" :href="preview && (preview.url + '?download=1')">{{ icon('download') }}내려받기</a>
+            <button type="button" class="icon-btn" @click="preview = null" aria-label="미리보기 닫기">{{ icon('x') }}</button></div></div>
+        <template x-if="preview && preview.kind === 'pdf'"><iframe class="pd-preview-frame" :src="preview.url" title="PDF 미리보기"></iframe></template>
+        <template x-if="preview && preview.kind === 'image'"><div class="pd-preview-img"><img :src="preview.url" :alt="preview.name"></div></template>
+      </div>
+    </div>
+  </section>
+  {% endif %}
+
+  {# ───────── 이력 ───────── #}
+  <section x-show="tab === 'history'" x-cloak role="tabpanel">
+    <div class="card card-flush">
+      <div class="card-body">
+        {% if history %}
+        <div class="table-wrap">
+        <table class="table pd-history">
+          <thead><tr><th>일시</th><th>작업</th><th>항목</th><th>이전</th><th>이후</th><th>작성자</th></tr></thead>
+          <tbody>
+          {% for h in history %}
+            <tr>
+              <td class="num nowrap">{{ h.ts|ymdhm }}</td>
+              <td><span class="tag">{{ {'create': '등록', 'update': '수정', 'delete': '삭제', 'restore': '복원', 'import': '가져오기',
+                                       'attach': '첨부', 'detach': '첨부 삭제', 'deadline_ack': '기한 처리',
+                                       'deadline_ack_cancel': '기한 처리 취소'}.get(h.action, h.action) }}</span></td>
+              <td>{{ h.field or '' }}</td>
+              <td>{% if h.old %}<span class="diff-old">{{ h.old|truncate(120) }}</span>{% endif %}</td>
+              <td>{% if h.new %}<span class="diff-new">{{ h.new|truncate(120) }}</span>{% endif %}</td>
+              <td class="small muted">{{ h.actor or '' }}{% if h.role %} ({{ role_labels.get(h.role, h.role) }}){% endif %}{% if h.host %}<br>{{ h.host }}{% endif %}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        </div>
+        {% else %}
+          {{ empty_state('변경 이력이 없습니다', '웹에서 수정·첨부·기한 처리를 하면 여기에 기록됩니다.', icon_name='history') }}
+        {% endif %}
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/patents.js') }}"></script>
+{% endblock %}

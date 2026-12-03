@@ -1,0 +1,171 @@
+<!doctype html>
+{%- from "components/icons.html" import icon -%}
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{% block title %}{{ title|default('특허관리') }}{% endblock %} · 특허관리</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232563eb'/%3E%3Cpath d='M10 8h8a6 6 0 0 1 0 12h-4v4h-4z' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/tabulator.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/print.css') }}" media="print">
+  {#- 상태 칩 색: code_status 테이블에서 생성 (app.css 의 정적 클래스보다 우선) #}
+  <style id="status-colors">
+    {%- for name, color in status_codes %}
+    .chip.st-{{ name }} { --chip: {{ color }}; }
+    {%- endfor %}
+  </style>
+  <script src="{{ url_for('static', filename='vendor/htmx.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='vendor/tabulator.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='vendor/alpine.min.js') }}" defer></script>
+  {#- 차트가 필요한 화면은 {% block head %} 에서 vendor/chart.umd.min.js 를 직접 로드한다 (components/macros.html 의 chart_js()) #}
+  {% block head %}{% endblock %}
+</head>
+<body class="role-{{ role }}" data-role="{{ role }}" data-actor="{{ actor_name or '' }}"
+      hx-headers='{"X-Requested-With": "htmx"}'>
+<div class="app" x-data="{ navOpen: false }" :class="{ 'nav-open': navOpen }">
+
+  {# ───────────── 좌측 메뉴 ───────────── #}
+  <aside class="sidebar" aria-label="주 메뉴">
+    <a class="brand" href="{{ url_for('dashboard.index') }}">
+      <span class="brand-mark">P</span>
+      <span class="brand-text">특허관리<small>지식재산권 현황</small></span>
+    </a>
+    <nav class="nav">
+      {%- for group in NAV_GROUPS %}
+        {%- set items = NAV_ITEMS|selectattr('group', 'equalto', group)|list %}
+        {%- set visible = [] %}
+        {%- for it in items if can(it.min_role) %}{% set _ = visible.append(it) %}{% endfor %}
+        {%- if visible %}
+        <div class="nav-group">
+          <div class="nav-group-title">{{ group }}</div>
+          {%- for it in visible %}
+            {%- set active = (request.blueprint == it.endpoint.split('.')[0]) %}
+            <a class="nav-item{% if active %} active{% endif %}" href="{{ url_for(it.endpoint) }}"
+               {% if active %}aria-current="page"{% endif %}>
+              {{ icon(it.icon) }}<span>{{ it.label }}</span>
+            </a>
+          {%- endfor %}
+        </div>
+        {%- endif %}
+      {%- endfor %}
+    </nav>
+    <div class="sidebar-foot">
+      {% if role == 'viewer' %}
+        <button type="button" class="nav-unlock" @click="$store.ui.openUnlock()">
+          {{ icon('lock') }}<span>재경·관리 메뉴 보기</span>
+        </button>
+      {% endif %}
+      <div class="muted small">v0.1 · 사내 전용</div>
+    </div>
+  </aside>
+  <div class="nav-backdrop" @click="navOpen = false"></div>
+
+  <div class="main">
+    {# ───────────── 상단바 ───────────── #}
+    <header class="topbar">
+      <button type="button" class="icon-btn nav-toggle" @click="navOpen = !navOpen" aria-label="메뉴">{{ icon('menu') }}</button>
+      <form class="global-search" action="{{ url_for('patents.index') }}" method="get" role="search">
+        {{ icon('search') }}
+        <input type="search" name="q" value="{{ request.args.get('q', '') if request.blueprint == 'patents' else '' }}"
+               placeholder="NO·관리번호·출원번호·명칭·발명자 검색  ( / )" autocomplete="off" id="global-search">
+      </form>
+      <div class="topbar-right">
+        <div class="bell" x-data="{ open: false }" @click.outside="open = false">
+          {#- /api/alerts 가 버튼+패널 조각(components/alerts_bell.html)을 돌려준다 (5분 폴링) #}
+          <div id="alert-bell" hx-get="{{ url_for('api.alerts') }}" hx-trigger="load, every 300s" hx-swap="innerHTML">
+            <button type="button" class="icon-btn" aria-label="알림">{{ icon('bell') }}</button>
+          </div>
+        </div>
+
+        <button type="button" class="role-badge role-{{ role }}" @click="$store.ui.openUnlock()"
+                title="권한 전환">
+          {{ icon('shield') }}
+          <span>{{ role_label }}</span>
+          {% if actor_name %}<span class="actor">· {{ actor_name }}</span>{% endif %}
+        </button>
+        {% if role != 'viewer' %}
+          <form method="post" action="{{ url_for('auth.lock') }}" class="inline">{{ csrf_field() }}
+            <button class="btn btn-ghost btn-sm" type="submit" title="조회 권한으로 돌아가기">{{ icon('lock') }}잠금</button>
+          </form>
+        {% endif %}
+      </div>
+    </header>
+
+    {% if role_expired %}
+      <div class="banner banner-warn">{{ icon('clock') }} 일정 시간 사용하지 않아 조회 권한으로 돌아왔습니다.
+        <button type="button" class="link" @click="$store.ui.openUnlock()">다시 전환</button></div>
+    {% endif %}
+    {% block banner %}{% endblock %}
+
+    <main class="content" id="content">
+      {% block page_header %}
+        {% if title is defined and title %}
+        <div class="page-header">
+          <div>
+            {% block breadcrumb %}{% endblock %}
+            <h1>{{ title }}</h1>
+            {% block subtitle %}{% endblock %}
+          </div>
+          <div class="page-actions">{% block actions %}{% endblock %}</div>
+        </div>
+        {% endif %}
+      {% endblock %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+
+{# ───────────── 권한 전환 모달 ───────────── #}
+<div class="modal-root" x-data="unlockModal()" x-show="$store.ui.unlockOpen" x-cloak
+     @keydown.escape.window="$store.ui.closeUnlock()">
+  <div class="modal-backdrop" @click="$store.ui.closeUnlock()"></div>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="unlock-title">
+    <form @submit.prevent="submit()">
+      <div class="modal-head">
+        <h2 id="unlock-title">{{ icon('shield') }} 권한 전환</h2>
+        <button type="button" class="icon-btn" @click="$store.ui.closeUnlock()" aria-label="닫기">{{ icon('x') }}</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted small">현재 권한: <b>{{ role_label }}</b>. 재경·관리자 암호를 입력하면 해당 메뉴가 열립니다.
+          {{ (config.session_idle_minutes) }}분 동안 사용하지 않으면 자동으로 조회 권한으로 돌아갑니다.</p>
+        <div class="seg">
+          <label :class="{ on: form.role === 'finance' }"><input type="radio" value="finance" x-model="form.role">재경</label>
+          <label :class="{ on: form.role === 'admin' }"><input type="radio" value="admin" x-model="form.role">관리자</label>
+        </div>
+        <label class="field">
+          <span>암호</span>
+          <input type="password" x-model="form.passcode" x-ref="pass" autocomplete="current-password" required>
+        </label>
+        <label class="field">
+          <span>이름 <em class="muted">(선택 — 변경 이력에 표시)</em></span>
+          <input type="text" x-model="form.actor_name" maxlength="40" placeholder="예: 홍길동">
+        </label>
+        <p class="form-error" x-show="error" x-text="error"></p>
+      </div>
+      <div class="modal-foot">
+        {% if role != 'viewer' %}
+          <button type="button" class="btn btn-ghost" @click="lock()">조회 권한으로</button>
+        {% endif %}
+        <span class="spacer"></span>
+        <button type="button" class="btn" @click="$store.ui.closeUnlock()">취소</button>
+        <button type="submit" class="btn btn-primary" :disabled="busy">
+          <span x-show="!busy">전환</span><span x-show="busy">확인 중…</span>
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{# ───────────── 토스트 (flash 포함) ───────────── #}
+<div class="toasts" id="toasts" aria-live="polite">
+  {%- for cat, msg in get_flashed_messages(with_categories=true) %}
+    <div class="toast toast-{{ 'error' if cat in ('error', 'danger') else cat }}" data-autohide>{{ msg }}</div>
+  {%- endfor %}
+</div>
+
+{% block scripts %}{% endblock %}
+</body>
+</html>

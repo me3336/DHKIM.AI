@@ -1,0 +1,30 @@
+/* 발명자·포상 화면 (WP5) — 접두어 pp- */
+.pp-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
+@media (max-width: 1200px) { .pp-layout { grid-template-columns: 1fr; } }
+
+.pp-table td.pp-stat { white-space: nowrap; }
+.pp-table td.pp-stat .chip { margin-right: 2px; }
+.pp-table td.pp-stat small { margin-right: 6px; }
+.pp-title { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+tr.pp-inactive td { color: var(--muted); }
+tr.pp-unpaid td { background: #fffbeb; }
+tr.pp-keep td { background: #ecfdf5; }
+
+.pp-dups .card-body { max-height: 70vh; overflow: auto; }
+.pp-dup-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 13px; }
+.pp-dup-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding-bottom: 8px; border-bottom: 1px dashed var(--border); }
+.pp-dup-list li .btn { margin-left: auto; }
+
+.pp-inline { display: inline-flex; gap: 4px; align-items: center; margin: 0; }
+.pp-inline select { height: 28px; padding: 0 6px; }
+.pp-inline input[type=number] { width: 64px; height: 28px; padding: 0 6px; }
+.pp-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.pp-check input { width: auto; height: auto; }
+
+/* 포상 상태 태그 */
+.pp-rs-paid { background: #ecfdf5; color: #047857; }
+.pp-rs-pending { background: var(--warn-50); color: var(--warn); }
+.pp-rs-rejected { background: var(--danger-50); color: var(--danger); }
+.pp-rs-none { background: #eef2f7; color: var(--muted); }
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

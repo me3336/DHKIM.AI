@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/patents.css') }}">
+{% endblock %}
+
+{% block subtitle %}
+<p class="muted small mb-0" id="pl-subtitle">행을 클릭하면 오른쪽에 요약이 열립니다 · ↑↓ 키로 이동 · Esc 닫기</p>
+{% endblock %}
+
+{% block actions %}
+  {% if can('admin') %}
+    <a class="btn btn-primary" href="{{ url_for('patents.new') }}">{{ icon('plus') }}새 특허</a>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="pl" x-data="patentList" x-init="boot()" @keydown.escape.window="closeDrawer()"
+     data-api="{{ url_for('api.patents') }}"
+     data-export="{{ url_for('patents.export_xlsx') }}"
+     data-print="{{ url_for('patents.print_view') }}"
+     data-drawer="{{ url_for('patents.drawer', pid=0) }}"
+     data-detail="{{ url_for('patents.detail', pid=0) }}"
+     data-filters="{{ url_for('api.saved_filters') }}"
+     data-role="{{ role }}"
+     data-kinds='{{ kind_order|list|tojson }}'
+     data-statuses='{{ status_codes|map("first")|list|tojson }}'
+     data-bands='{{ band_labels|tojson }}'
+     data-search-fields='{{ search_fields|list|tojson }}'
+     data-columns='{{ columns|tojson }}'>
+
+  {# ── 구분 탭 + 건수 ── #}
+  <div class="pl-tabs-row">
+    <div class="tabs pl-tabs" role="tablist">
+      <button type="button" class="tab" role="tab" :class="{ active: kind === '' }" :aria-selected="kind === ''"
+              @click="setKind('')">전체<span class="count" x-text="fmt(kindCounts[''])"></span></button>
+      <template x-for="k in kinds" :key="k">
+        <button type="button" class="tab" role="tab" :class="{ active: kind === k }" :aria-selected="kind === k"
+                @click="setKind(k)"><span x-text="k"></span><span class="count" x-text="fmt(kindCounts[k])"></span></button>
+      </template>
+    </div>
+    <div class="pl-count" aria-live="polite">
+      <template x-if="loaded">
+        <span><b x-text="fmt(visibleCount)"></b> 건 표시 <span class="muted">/ <span x-text="deleted ? '삭제된 항목' : '전체'"></span> <span x-text="fmt(total)"></span>건</span></span>
+      </template>
+    </div>
+  </div>
+
+  {# ── 도구 막대 ── #}
+  <div class="pl-toolbar">
+    <label class="pl-search">
+      {{ icon('search') }}
+      <input type="search" x-model="q" @input.debounce.200ms="onSearch()" x-ref="search"
+             placeholder="상태·출원인·국가·장비·발명자·대리인·출원/등록번호·명칭·관리번호" aria-label="빠른 검색">
+      <button type="button" class="pl-search-clear" x-show="q" @click="q=''; onSearch(); $refs.search.focus()" aria-label="검색어 지우기">{{ icon('x') }}</button>
+    </label>
+
+    <div class="pl-chips" role="group" aria-label="상태 필터">
+      <template x-for="st in statusList" :key="st">
+        <button type="button" class="pl-chip" :class="{ on: statuses.includes(st), zero: !statusCounts[st] }"
+                @click="toggleStatus(st, $event)" :title="'클릭: 선택/해제 · Shift+클릭: 이 상태만'">
+          <span class="chip chip-sm" :class="st === '-' ? 'chip-empty' : 'st-' + st" x-text="st === '-' ? '없음' : st"></span>
+          <span class="pl-chip-n" x-text="statusCounts[st] || 0"></span>
+        </button>
+      </template>
+      <button type="button" class="btn btn-ghost btn-sm" x-show="statuses.length" @click="statuses = []; apply()">상태 해제</button>
+    </div>
+
+    <span class="spacer"></span>
+
+    {# 저장 필터 #}
+    <div class="pl-dd" x-data="{ open: false }" @click.outside="open = false">
+      <button type="button" class="btn btn-sm" @click="open = !open; if (open) loadFilters()" :aria-expanded="open">
+        {{ icon('filter') }}저장 필터<span class="badge-count pl-badge" x-show="hasFilters()">●</span>
+      </button>
+      <div class="dropdown pl-menu pl-menu-filters" x-show="open" x-cloak x-transition.opacity>
+        <div class="dropdown-title">저장된 필터</div>
+        <template x-if="!savedFilters.length"><p class="muted small pad">저장된 필터가 없습니다.</p></template>
+        <ul class="pl-filter-list">
+          <template x-for="f in savedFilters" :key="f.id">
+            <li>
+              <a :href="'?' + f.qs" class="pl-filter-name">
+                <span x-text="f.name"></span>
+                <span class="tag" x-show="f.shared">공유</span>
+                <span class="muted small" x-show="f.owner_name" x-text="f.owner_name"></span>
+              </a>
+              <button type="button" class="icon-btn" x-show="f.mine || role === 'admin'" @click="deleteFilter(f)"
+                      :aria-label="f.name + ' 삭제'" title="삭제">{{ icon('trash') }}</button>
+            </li>
+          </template>
+        </ul>
+        <form class="pl-save-filter" @submit.prevent="saveFilter()">
+          <div class="dropdown-title">현재 필터 저장</div>
+          <input type="text" x-model="newFilter.name" placeholder="예: 미국 등록건" maxlength="60" required>
+          <label class="small"><input type="checkbox" x-model="newFilter.shared"> 모든 사용자와 공유</label>
+          <button class="btn btn-primary btn-sm" type="submit">저장</button>
+        </form>
+      </div>
+    </div>
+
+    {# 열 선택 #}
+    <div class="pl-dd" x-data="{ open: false }" @click.outside="open = false">
+      <button type="button" class="btn btn-sm" @click="open = !open" :aria-expanded="open">{{ icon('table') }}열</button>
+      <div class="dropdown pl-menu" x-show="open" x-cloak x-transition.opacity>
+        <div class="dropdown-title">표시할 열</div>
+        <template x-for="c in colList" :key="c.field">
+          <label class="pl-col-item">
+            <input type="checkbox" :checked="c.visible" :disabled="c.locked" @change="toggleColumn(c)">
+            <span x-text="c.title"></span>
+          </label>
+        </template>
+        <div class="pl-menu-foot"><button type="button" class="btn btn-ghost btn-sm" @click="resetColumns()">기본값으로</button></div>
+      </div>
+    </div>
+
+    {% if can('admin') %}
+    <button type="button" class="btn btn-sm" :class="{ 'btn-danger': deleted }" @click="toggleDeleted()"
+            title="삭제(보관)된 특허만 보기 — 상세 화면에서 복원">{{ icon('trash') }}<span x-text="deleted ? '삭제된 항목 보는 중' : '삭제된 항목'"></span></button>
+    {% endif %}
+    <button type="button" class="btn btn-sm" @click="copyLink()" title="현재 필터가 담긴 주소 복사">{{ icon('file') }}링크</button>
+    <button type="button" class="btn btn-sm" x-show="hasFilters()" @click="resetAll()" title="모든 필터 해제">{{ icon('x') }}초기화</button>
+    <a class="btn btn-sm" :href="exportUrl()" title="현재 보기(필터·열) 그대로 엑셀로">{{ icon('download') }}xlsx 내보내기</a>
+    <a class="btn btn-sm" :href="printUrl()" target="_blank" rel="noopener" title="인쇄용 화면 열기">{{ icon('printer') }}인쇄</a>
+  </div>
+
+  {# ── 표 ── #}
+  <div class="card pl-card">
+    <div id="patent-grid" x-ref="grid"></div>
+    <div class="pl-loading" x-show="!loaded && !loadError">
+      <div class="pl-spinner"></div><span>특허 목록을 불러오는 중…</span>
+    </div>
+    <div class="pl-loading" x-show="loadError" x-cloak>
+      <span class="text-danger" x-text="loadError"></span>
+      <button type="button" class="btn btn-sm" @click="boot()">다시 시도</button>
+    </div>
+  </div>
+  {% if role == 'viewer' %}
+    <p class="footnote">비용·기한 열은 재경·관리자 권한에서 보입니다.</p>
+  {% else %}
+    <p class="footnote">등록비용 옆 * 는 원장 합계 대신 직접 입력된 값입니다. 비용 합계는 표 맨 아래에 있습니다.</p>
+  {% endif %}
+
+  {# ── 드로어 ── #}
+  <div id="drawer-slot" @drawer-close.window="closeDrawer()"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/grid.js') }}"></script>
+<script src="{{ url_for('static', filename='js/patents.js') }}"></script>
+{% endblock %}

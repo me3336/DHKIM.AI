@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% from "components/macros.html" import status_chip, empty_state %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">{% endblock %}
+{% block subtitle %}<p class="muted small mb-0">국가 × 권리 × 출원/등록 건수 (원본 ‘특허리스트’ 상단 건수표) · 숫자를 누르면 해당 특허 목록으로 이동합니다</p>{% endblock %}
+{% block actions %}
+  <a class="btn" href="{{ url_for('patents.index') }}">{{ icon('list') }}특허 목록</a>
+  <button type="button" class="btn btn-primary" onclick="window.print()">{{ icon('printer') }}인쇄 (A4 가로)</button>
+{% endblock %}
+
+{%- macro cnt(n, href) -%}
+{%- if n -%}<a href="{{ href }}">{{ n }}</a>{%- else -%}0{%- endif -%}
+{%- endmacro -%}
+
+{% block content %}
+<div class="summary-sheet">
+  <div class="card card-flush no-break">
+    <div class="card-head">
+      <h3>{{ icon('table') }} 국가별 · 권리별 건수</h3>
+      <span class="sub">상태가 정확히 ‘출원’ / ‘등록’ 인 건 · {{ asof|ymd }} 기준</span>
+    </div>
+    <div class="table-wrap">
+      <table class="table bordered count-table">
+        <thead>
+          <tr class="grp">
+            <th rowspan="2" class="rowh">국가</th>
+            {%- for k in table.kinds %}<th colspan="2" class="sep">{{ k }}</th>{% endfor %}
+            <th colspan="2" class="sep">소계</th>
+          </tr>
+          <tr>
+            {%- for k in table.kinds + ['소계'] %}{% for sc_ in table.scopes %}<th{% if loop.first %} class="sep"{% endif %}>{{ sc_ }}</th>{% endfor %}{% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+        {%- for row in table.rows %}
+          <tr>
+            <th class="rowh">{{ row.country }}</th>
+            {%- for k in table.kinds %}{% for sc_ in table.scopes %}
+              {%- set n = row.cells[k][sc_] %}
+              <td class="{% if loop.first %}sep{% endif %}{% if not n %} zero{% endif %}">{{ cnt(n, url_for('patents.index', country=row.country, kind=k, status=sc_)) }}</td>
+            {%- endfor %}{% endfor %}
+            {%- for sc_ in table.scopes %}
+              {%- set n = row[sc_] %}
+              <td class="sub{% if loop.first %} sep{% endif %}{% if not n %} zero{% endif %}">{{ cnt(n, url_for('patents.index', country=row.country, status=sc_)) }}</td>
+            {%- endfor %}
+          </tr>
+        {%- endfor %}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th class="rowh">합계</th>
+            {%- for c in table.col_totals_list %}{% for sc_ in table.scopes %}
+              <td class="{% if loop.first %}sep{% endif %}">{{ cnt(c[sc_], url_for('patents.index', kind=c.kind, status=sc_)) }}</td>
+            {%- endfor %}{% endfor %}
+            {%- for sc_ in table.scopes %}
+              <td class="{% if loop.first %}sep{% endif %}">{{ cnt(table.grand_total[sc_], url_for('patents.index', status=sc_)) }}</td>
+            {%- endfor %}
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+    <div class="card-body">
+      {%- if table.other_countries %}
+      <p class="small mb-1"><b>표에 없는 국가</b>(합계 미포함):
+        {%- for c, v in table.other_countries.items() %} {{ c }} 출원 {{ v['출원'] }} · 등록 {{ v['등록'] }}{% if not loop.last %},{% endif %}{% endfor %}</p>
+      {%- endif %}
+      <ul class="footnotes">
+        {%- for n in table.footnotes %}<li>{{ n }}</li>{% endfor %}
+      </ul>
+    </div>
+  </div>
+
+  <div class="grid grid-3 mt-2">
+    <div class="card card-flush no-break">
+      <div class="card-head"><h3>상태별 건수</h3><span class="sub">전체 {{ sc.total }}건</span></div>
+      {%- if sc.by_status %}
+      <table class="table compact">
+        <tbody>
+        {%- for st, n in sc.by_status.items() %}
+          <tr>
+            <td>{{ status_chip(None if st == '(빈칸)' else st, small=true) }}</td>
+            <td class="num"><a href="{{ url_for('patents.index', status=('-' if st == '(빈칸)' else st)) }}">{{ n }}</a></td>
+            <td class="num muted small">{{ '%.1f'|format(n * 100 / sc.total) if sc.total else 0 }}%</td>
+          </tr>
+        {%- endfor %}
+        </tbody>
+        <tfoot><tr><td>합계</td><td class="num">{{ sc.total }}</td><td></td></tr></tfoot>
+      </table>
+      {%- else %}{{ empty_state('특허가 없습니다', icon_name='table') }}{% endif %}
+    </div>
+
+    <div class="card card-flush no-break">
+      <div class="card-head"><h3>권리별 건수</h3><span class="sub">모든 상태</span></div>
+      <table class="table compact">
+        <tbody>
+        {%- for k, n in sc.by_kind.items() %}
+          <tr><td>{{ k }}</td><td class="num"><a href="{{ url_for('patents.index', kind=k) }}">{{ n }}</a></td></tr>
+        {%- else %}<tr><td colspan="2" class="muted center">없음</td></tr>{% endfor %}
+        </tbody>
+        <tfoot><tr><td>합계</td><td class="num">{{ sc.total }}</td></tr></tfoot>
+      </table>
+    </div>
+
+    <div class="card card-flush no-break">
+      <div class="card-head"><h3>국가별 건수</h3><span class="sub">모든 상태</span></div>
+      <table class="table compact">
+        <tbody>
+        {%- for c, n in sc.by_country.items() %}
+          <tr><td>{{ c }}</td><td class="num">{% if c != '(빈칸)' %}<a href="{{ url_for('patents.index', country=c) }}">{{ n }}</a>{% else %}{{ n }}{% endif %}</td></tr>
+        {%- else %}<tr><td colspan="2" class="muted center">없음</td></tr>{% endfor %}
+        </tbody>
+        <tfoot><tr><td>합계</td><td class="num">{{ sc.total }}</td></tr></tfoot>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

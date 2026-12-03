@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/imports.css') }}">{% endblock %}
+{% block breadcrumb %}{% if can_full %}<div class="breadcrumb"><a href="{{ url_for('imports.index') }}">엑셀 가져오기/내보내기</a> › 내보내기</div>{% endif %}{% endblock %}
+{% block subtitle %}<p>현재 DB 를 원본 관리대장과 비슷한 서식의 엑셀로 내려받습니다. 현재 권한: <b>{{ role_labels.get(role, role) }}</b></p>{% endblock %}
+
+{% block content %}
+<div class="imp-cards">
+  <div class="card {% if not can_full %}disabled{% endif %}">
+    <div class="card-head"><h3>{{ icon('table') }}전체 엑셀</h3><span class="tag">관리자</span></div>
+    <div class="card-body">
+      <p>특허현황(출원·등록비용 SUMIFS 수식 포함)·결제현황 원장 2개·기한관리·특허리스트 건수표·대사·업체연락처(개인연락처 포함)·설정.
+        고쳐서 <b>다시 올리기</b>로 비교·반영할 수 있습니다(숨김 <code>_meta</code>·<code>_id</code> 포함).</p>
+      <div style="margin-top:auto; text-align:right">
+        {% if can_full %}<a class="btn btn-primary" href="{{ url_for('imports.export_full_xlsx') }}">{{ icon('download') }}전체 엑셀 받기</a>
+        {% else %}<button class="btn" disabled title="관리자 권한이 필요합니다">{{ icon('lock') }}관리자 전용</button>{% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="card {% if not can_cost %}disabled{% endif %}">
+    <div class="card-head"><h3>{{ icon('receipt') }}비용 포함</h3><span class="tag">재경</span></div>
+    <div class="card-body">
+      <p>전체 엑셀과 같은 구성(비용·원장·포상 금액 포함)이지만 업체연락처의 <b>개인연락처(직통·핸드폰·이메일)는 빠집니다</b>.</p>
+      <div style="margin-top:auto; text-align:right">
+        {% if can_cost %}<a class="btn" href="{{ url_for('imports.export_cost') }}">{{ icon('download') }}비용 포함 받기</a>
+        {% else %}<button class="btn" disabled title="재경 이상 권한이 필요합니다">{{ icon('lock') }}재경 이상</button>{% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h3>{{ icon('file') }}송부용 목록</h3><span class="tag">누구나</span></div>
+    <div class="card-body">
+      <p>'특허리스트 송부' 형식 — <b>등록</b> 건만, 비용·포상 없이 NO·구분·출원/등록 번호·일자·국가·명칭·출원인.</p>
+      <div style="margin-top:auto; text-align:right">
+        <a class="btn" href="{{ url_for('imports.export_send') }}">{{ icon('download') }}송부용 받기</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if can_full %}
+<div class="card card-flush">
+  <div class="card-head"><h3>최근 내보내기</h3><span class="sub">최근 10건 · 백업용 내보내기 포함</span></div>
+  <div class="card-body">
+    {% if not logs %}<p class="muted" style="padding:12px 16px">아직 내보낸 기록이 없습니다.</p>
+    {% else %}
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>#</th><th>일시</th><th>권한</th><th>파일</th><th>비교 기준</th></tr></thead>
+      <tbody>
+      {% for l in logs %}
+        <tr><td>{{ l.id }}</td><td class="nowrap">{{ l.ts|ymdhm }}</td><td>{{ role_labels.get(l.role, l.role or '–') }}</td>
+          <td>{{ l.filename or '–' }}</td><td>{% if l.snapshot_gz %}<span class="sev sev-done">있음</span>{% else %}<span class="muted">–</span>{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}

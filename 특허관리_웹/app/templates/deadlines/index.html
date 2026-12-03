@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% from "components/macros.html" import kpi_card, dday_badge, empty_state %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">{% endblock %}
+{% block subtitle %}<p class="muted small mb-0">등록 {{ total }}건 기준 · 다음 납기 = 오늘 이후 첫 회차(‘납부완료’로 기록한 회차는 다음 회차로 넘어갑니다) · {{ today|ymd }} 현재</p>{% endblock %}
+{% block actions %}
+  <a class="btn" href="{{ export_url }}">{{ icon('download') }}엑셀</a>
+  <button type="button" class="btn" onclick="window.print()">{{ icon('printer') }}인쇄</button>
+{% endblock %}
+
+{% block content %}
+{%- set base_args = {} -%}
+{%- for k, v in f.items() if v %}{% set _ = base_args.update({k: v}) %}{% endfor -%}
+<div id="deadlines-page" data-ack-url="{{ url_for('deadlines.ack') }}">
+
+  {# ───── 구간 KPI ───── #}
+  <div class="kpis kpis-6">
+    {{ kpi_card('기한 경과', counts.overdue, '납부 기한 지남', tone='danger' if counts.overdue else None, href=url_for('deadlines.index', band='overdue'), icon_name='alert', unit='건') }}
+    {{ kpi_card('30일 이내', counts.d30, 'D-0 ~ D-30', tone='warn', href=url_for('deadlines.index', band='d30'), icon_name='clock', unit='건') }}
+    {{ kpi_card('90일 이내', counts.d90, 'D-31 ~ D-90', tone='info', href=url_for('deadlines.index', band='d90'), icon_name='clock', unit='건') }}
+    {{ kpi_card('90일 이후', counts.later, '여유 있음', href=url_for('deadlines.index', band='later'), icon_name='check', unit='건') }}
+    {{ kpi_card('해당없음', counts.none, '규칙없음·만료·기준일 누락', href=url_for('deadlines.index', band='none'), icon_name='info', unit='건') }}
+    {{ kpi_card('납부 확인 필요', suspect_total, '최근 지난 회차 원장 근거 없음', tone='danger' if suspect_total else 'good', href=url_for('deadlines.index', tab='unpaid'), icon_name='receipt', unit='건') }}
+  </div>
+
+  {# ───── 월별 납기 그리드 (원본 기한관리 7~8행) ───── #}
+  <div class="card mb-2 month-grid-card">
+    <div class="card-head"><h3>{{ icon('table') }} 월별 다음 납기 건수</h3><span class="sub">숫자를 누르면 그 달만 봅니다</span></div>
+    <div class="table-wrap">
+      <table class="table compact bordered month-grid">
+        <thead><tr><th>연도</th>{% for m in range(1, 13) %}<th class="center">{{ m }}월</th>{% endfor %}<th class="center">합계</th></tr></thead>
+        <tbody>
+        {%- for g in grid %}
+          <tr>
+            <th>{{ g.year }}</th>
+            {%- for n in g.counts %}
+              {%- set ym = '%04d-%02d'|format(g.year, loop.index) %}
+              <td class="center{% if ym == cur_month %} is-current{% endif %}{% if ym == f.month %} is-active{% endif %}{% if not n %} is-zero{% endif %}">
+                {%- if n %}<a href="{{ url_for('deadlines.index', month=ym) }}" title="{{ ym }} 납기 {{ n }}건">{{ n }}</a>{% else %}·{% endif -%}
+              </td>
+            {%- endfor %}
+            <td class="center"><b>{{ g.total }}</b></td>
+          </tr>
+        {%- endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <nav class="tabs">
+    {%- for key, label in tabs.items() %}
+      <a class="tab{% if key == tab %} active{% endif %}" href="{{ url_for('deadlines.index', tab=key) }}">{{ label }}
+        <span class="count">{{ (rows|length) if key == 'list' and tab == 'list' else (total if key == 'list' else suspect_total) }}</span></a>
+    {%- endfor %}
+  </nav>
+
+  {# ───── 필터 ───── #}
+  <form class="card filter-bar no-print" method="get" action="{{ url_for('deadlines.index') }}" id="dl-filters">
+    <input type="hidden" name="tab" value="{{ tab }}">
+    {%- if tab == 'list' %}
+    <label>구간
+      <select name="band">
+        <option value="">전체</option>
+        {%- for b, lbl in band_labels.items() %}<option value="{{ b }}" {% if f.band == b %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+      </select>
+    </label>
+    {%- endif %}
+    <label>국가
+      <select name="country">
+        <option value="">전체</option>
+        {%- for c in country_opts %}<option value="{{ c }}" {% if f.country == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>구분
+      <select name="kind">
+        <option value="">전체</option>
+        {%- for k in kinds %}<option value="{{ k }}" {% if f.kind == k %}selected{% endif %}>{{ k }}</option>{% endfor %}
+      </select>
+    </label>
+    {%- if tab == 'list' %}
+    <label>납기 월<input type="month" name="month" value="{{ f.month }}"></label>
+    <label>처리상태
+      <select name="ack">
+        <option value="">전체</option>
+        <option value="none" {% if f.ack == 'none' %}selected{% endif %}>미처리</option>
+        {%- for st in ack_states %}<option value="{{ st }}" {% if f.ack == st %}selected{% endif %}>{{ st }}</option>{% endfor %}
+      </select>
+    </label>
+    {%- endif %}
+    <label class="grow">검색<input type="search" name="q" value="{{ f.q }}" placeholder="NO·등록번호·명칭·비고"></label>
+    <div class="row-gap">
+      <button class="btn btn-primary btn-sm" type="submit">{{ icon('filter') }}조회</button>
+      {%- if base_args %}<a class="btn btn-sm btn-ghost" href="{{ url_for('deadlines.index', tab=tab) }}">초기화</a>{% endif %}
+    </div>
+  </form>
+  <p class="print-only small">조건: {% for k, v in base_args.items() %}{{ k }}={{ v }} {% else %}전체{% endfor %}</p>
+
+  {%- if tab == 'list' %}
+  <div class="card card-flush">
+    {%- if rows %}
+    <div class="table-wrap">
+    <table class="table compact dl-table" id="dl-table">
+      <thead><tr>
+        <th class="right">NO</th><th>구분</th><th>국가</th><th>등록번호</th><th>등록일</th><th>명칭</th>
+        <th class="right">연차</th><th>다음 납기</th><th class="center">D-day</th><th>존속만료</th><th>비고</th>
+        <th>처리상태</th>
+      </tr></thead>
+      <tbody>
+      {%- for r in rows %}
+        <tr class="band-{{ r.band }}" data-pid="{{ r.patent_id }}">
+          <td class="right num"><a href="{{ url_for('patents.detail', pid=r.patent_id) }}">{{ r.no_label }}</a></td>
+          <td>{{ r.kind }}</td>
+          <td>{{ r.country|dash }}</td>
+          <td class="nowrap">{{ r.reg_no|dash }}</td>
+          <td class="nowrap num">{{ r.reg_date|ymd }}</td>
+          <td class="title-cell"><a href="{{ url_for('patents.detail', pid=r.patent_id) }}" title="{{ r.title or '' }}">{{ r.title|dash }}</a></td>
+          <td class="right num">{{ r.year_no if r.year_no is not none else '' }}</td>
+          <td class="nowrap num"><b>{{ r.next_due|ymd }}</b></td>
+          <td class="center">{{ dday_badge(r.dday, r.band) }}</td>
+          <td class="nowrap num">{{ r.expiry_date|ymd }}</td>
+          <td class="small muted">{{ r.note }}</td>
+          <td class="ack-cell">
+            {%- if r.next_due %}
+            <span class="ack-state">{% if r.ack_state %}<span class="tag tag-{{ ack_tones[r.ack_state] }}" title="{{ r.ack_note or '' }}">{{ r.ack_state }}</span>{% endif %}</span>
+            <form class="ack-form no-print" method="post" action="{{ url_for('deadlines.ack') }}">{{ csrf_field() }}
+              <input type="hidden" name="patent_id" value="{{ r.patent_id }}">
+              <input type="hidden" name="due_date" value="{{ r.next_due|ymd }}">
+              <input type="hidden" name="next" value="{{ request.full_path }}">
+              <button class="ack-btn ack-good" name="state" value="납부완료" title="이 회차를 납부완료로 기록 → 다음 회차로 넘어갑니다">납부</button>
+              <button class="ack-btn ack-warn" name="state" value="검토중" title="검토중으로 표시">검토</button>
+              <button class="ack-btn ack-danger" name="state" value="포기예정" title="포기예정으로 표시">포기</button>
+              {%- if r.ack_state %}<button class="ack-btn" name="state" value="해제" title="처리상태 해제">해제</button>{% endif %}
+            </form>
+            {%- endif %}
+          </td>
+        </tr>
+      {%- endfor %}
+      </tbody>
+    </table>
+    </div>
+    <div class="card-foot small muted">{{ rows|length }}건 표시 / 등록 {{ total }}건</div>
+    {%- else %}
+      {{ empty_state('조건에 맞는 기한이 없습니다', '필터를 바꾸거나 초기화해 보세요.' if base_args else '등록 상태인 권리가 없습니다.', icon_name='clock') }}
+    {%- endif %}
+  </div>
+  {%- else %}
+  <div class="banner-inline banner-warn-inline">
+    {{ icon('info') }}
+    <div>최근 180일 안에 지나간 회차 중 <b>등록원장에 연차·유지·갱신(또는 지로·마크프로) 납부 행이 없고</b> ‘납부완료’ 기록도 없는 건입니다.
+      확정된 미납이 아니라 <b>확인이 필요한 건</b>이며, 납부를 확인했으면 ‘납부완료’를 누르세요.</div>
+  </div>
+  <div class="card card-flush">
+    {%- if suspects %}
+    <div class="table-wrap">
+    <table class="table compact dl-table">
+      <thead><tr>
+        <th class="right">NO</th><th>구분</th><th>국가</th><th>등록번호</th><th>등록일</th><th>명칭</th>
+        <th>회차</th><th>지난 납기</th><th class="right">경과</th><th>처리상태</th>
+      </tr></thead>
+      <tbody>
+      {%- for r in suspects %}
+        <tr class="band-overdue" data-pid="{{ r.patent_id }}">
+          <td class="right num"><a href="{{ url_for('patents.detail', pid=r.patent_id) }}">{{ r.no_label }}</a></td>
+          <td>{{ r.kind }}</td>
+          <td>{{ r.country|dash }}</td>
+          <td class="nowrap">{{ r.reg_no|dash }}</td>
+          <td class="nowrap num">{{ r.reg_date|ymd }}</td>
+          <td class="title-cell"><a href="{{ url_for('patents.detail', pid=r.patent_id) }}" title="{{ r.title or '' }}">{{ r.title|dash }}</a></td>
+          <td class="nowrap">{{ r.label }}</td>
+          <td class="nowrap num"><b>{{ r.due_date|ymd }}</b></td>
+          <td class="right num"><span class="tag tag-danger">{{ r.days_since }}일 지남</span></td>
+          <td class="ack-cell">
+            <span class="ack-state">{% if r.ack_state %}<span class="tag tag-{{ ack_tones[r.ack_state] }}">{{ r.ack_state }}</span>{% endif %}</span>
+            <form class="ack-form no-print" method="post" action="{{ url_for('deadlines.ack') }}">{{ csrf_field() }}
+              <input type="hidden" name="patent_id" value="{{ r.patent_id }}">
+              <input type="hidden" name="due_date" value="{{ r.due_date|ymd }}">
+              <input type="hidden" name="next" value="{{ request.full_path }}">
+              <button class="ack-btn ack-good" name="state" value="납부완료" title="납부 확인 → 목록에서 빠집니다">납부완료</button>
+              <button class="ack-btn ack-warn" name="state" value="검토중">검토</button>
+              <button class="ack-btn ack-danger" name="state" value="포기예정">포기</button>
+              {%- if r.ack_state %}<button class="ack-btn" name="state" value="해제">해제</button>{% endif %}
+            </form>
+          </td>
+        </tr>
+      {%- endfor %}
+      </tbody>
+    </table>
+    </div>
+    <div class="card-foot small muted">{{ suspects|length }}건 표시 / 전체 {{ suspect_total }}건</div>
+    {%- else %}
+      {{ empty_state('납부 확인이 필요한 건이 없습니다', '최근 지난 회차는 모두 원장 또는 납부완료 기록으로 확인되었습니다.', icon_name='check') }}
+    {%- endif %}
+  </div>
+  {%- endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/deadlines.js') }}"></script>
+{% endblock %}

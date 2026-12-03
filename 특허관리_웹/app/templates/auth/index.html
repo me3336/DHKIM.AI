@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% set title = '권한' %}
+{% block content %}
+<div class="card narrow">
+  <div class="card-body">
+    <p>현재 권한: <span class="role-badge role-{{ role }}">{{ role_label }}</span>
+      {% if actor_name %}<span class="muted">· {{ actor_name }}</span>{% endif %}</p>
+    <table class="table compact">
+      <thead><tr><th>대상</th><th>조회</th><th>재경</th><th>관리자</th></tr></thead>
+      <tbody>
+        <tr><td>목록·건수표·상세 기본정보·발명자 이름</td><td>✓</td><td>✓</td><td>✓</td></tr>
+        <tr><td>기한·비용·원장·통계·대사·포상 금액·대리인 개인연락처·첨부</td><td></td><td>✓</td><td>✓</td></tr>
+        <tr><td>원장·포상 편집</td><td></td><td>✓</td><td>✓</td></tr>
+        <tr><td>특허 편집, 가져오기/내보내기, 데이터 점검, 설정, 백업·복원, 전체 이력</td><td></td><td></td><td>✓</td></tr>
+      </tbody>
+    </table>
+    <div class="row-gap">
+      <button type="button" class="btn btn-primary" @click="$store.ui.openUnlock()">{{ icon('shield') }}권한 전환</button>
+      {% if role != 'viewer' %}
+      <form method="post" action="{{ url_for('auth.lock') }}" class="inline">{{ csrf_field() }}<button class="btn">조회 권한으로</button></form>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

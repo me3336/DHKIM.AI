@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% from "components/macros.html" import empty_state, money, status_chip, kpi_card, modal %}
+{% from "people/_macros.html" import people_tabs, reward_status with context %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/people.css') }}">{% endblock %}
+{% block subtitle %}<p class="muted small mb-0">출원·등록 포상(특허 단위). 엑셀 포상 숫자는 만원 단위 → 원으로 저장됩니다.</p>{% endblock %}
+{% block actions %}
+  <button class="btn btn-sm btn-primary" type="button" data-pp-reward-new>+ 포상 추가</button>
+{% endblock %}
+{% block content %}
+{{ people_tabs('rewards') }}
+
+<div class="kpis">
+  {{ kpi_card(cards.year ~ '년 지급액', cards.paid_year_amount|won, unit='원', sub=cards.paid_year_count ~ '건', tone='good', icon_name='receipt') }}
+  {{ kpi_card('미지급', cards.unpaid_count, unit='건', sub=('금액 ' ~ cards.unpaid_amount|won ~ '원') if cards.unpaid_amount else '미정 또는 지급일 없음', tone='warn' if cards.unpaid_count else None, href=url_for('people.rewards', unpaid=1), icon_name='clock') }}
+  {{ kpi_card('누적 포상액', cards.total_amount|won, unit='원', icon_name='chart') }}
+</div>
+
+<form class="toolbar" method="get" action="{{ url_for('people.rewards') }}">
+  <label class="pp-check"><input type="checkbox" name="unpaid" value="1" {% if f.unpaid %}checked{% endif %}> 미지급만</label>
+  <select name="type" aria-label="구분">
+    <option value="">출원+등록</option>
+    {%- for t in REWARD_TYPES %}<option value="{{ t }}" {% if f.type_ == t %}selected{% endif %}>{{ TYPE_LABELS[t] }}</option>{% endfor %}
+  </select>
+  <select name="status" aria-label="상태">
+    <option value="">모든 상태</option>
+    {%- for st in REWARD_STATUSES %}<option value="{{ st }}" {% if f.status == st %}selected{% endif %}>{{ st }}</option>{% endfor %}
+  </select>
+  <select name="year" aria-label="지급 연도">
+    <option value="">모든 연도</option>
+    {%- for y in years %}<option value="{{ y }}" {% if f.year == y %}selected{% endif %}>{{ y }}년 지급</option>{% endfor %}
+  </select>
+  <input type="search" name="q" value="{{ f.q or '' }}" placeholder="명칭·발명자·출원번호·비고" aria-label="검색" style="width:220px">
+  <button class="btn btn-sm" type="submit">조회</button>
+  {%- if f.unpaid or f.type_ or f.status or f.year or f.q %}<a class="btn btn-sm btn-ghost" href="{{ url_for('people.rewards') }}">초기화</a>{% endif %}
+  <span class="grow"></span>
+  <span class="muted small">{{ rows|length }}건 · 합계 <b class="num">{{ total|won }}</b>원</span>
+</form>
+
+<div class="card card-flush">
+  {%- if rows %}
+  <div class="table-wrap">
+  <table class="table pp-table" id="pp-rewards">
+    <thead><tr>
+      <th>구분</th><th class="right">NO</th><th>발명의 명칭</th><th>특허상태</th><th>포상</th><th>상태</th>
+      <th class="right">금액(원)</th><th>지급일</th><th>수령</th><th>비고</th><th></th>
+    </tr></thead>
+    <tbody>
+    {%- for r in rows %}
+      <tr class="{% if r.unpaid %}pp-unpaid{% endif %}">
+        <td>{{ r.kind }}</td>
+        <td class="right num"><a href="{{ people_patent_href(r.patent_id) }}">{{ r.no }}</a></td>
+        <td class="pp-title" title="발명자: {{ r.inventors_raw or '' }}">{{ (r.title or '')|truncate(40) }}</td>
+        <td>{{ status_chip(r.patent_status, small=true) }}</td>
+        <td>{{ r.type_label }}</td>
+        <td>{{ reward_status(r.status) }}{% if r.unpaid %} <span class="tag tag-warn">미지급</span>{% endif %}</td>
+        <td class="right">{{ money(r.amount) }}</td>
+        <td class="nowrap">{% if r.paid_date %}{{ r.paid_date|ymd }}{% elif r.paid_raw %}<span class="muted" title="원문">{{ r.paid_raw }}</span>{% endif %}</td>
+        <td>{% if r.person_id %}<a href="{{ url_for('people.detail', person_id=r.person_id) }}">{{ r.recipient }}</a>{% else %}<span class="muted">{{ r.recipient }}</span>{% endif %}</td>
+        <td class="small">{{ r.note or '' }}</td>
+        <td class="nowrap">
+          <button class="btn btn-sm btn-ghost" type="button" data-pp-reward-edit data-reward-id="{{ r.id }}"
+                  data-reward='{{ {"id": r.id, "patent_id": r.patent_id, "type": r.type, "status": r.status, "amount": r.amount, "paid_date": r.paid_date|ymd, "paid_raw": r.paid_raw or "", "person_id": r.person_id or "", "note": r.note or ""}|tojson|forceescape }}'>수정</button>
+        </td>
+      </tr>
+    {%- endfor %}
+    </tbody>
+  </table>
+  </div>
+  {%- else %}
+    {{ empty_state('포상 기록이 없습니다', '조건을 바꾸거나 포상을 추가하세요.', icon_name='receipt') }}
+  {%- endif %}
+</div>
+
+{% call modal('reward-form', '포상', size='md', footer=false) %}
+<form method="post" action="{{ url_for('people.reward_new') }}" id="pp-reward-form"
+      data-new-action="{{ url_for('people.reward_new') }}" data-edit-action="{{ url_for('people.reward_edit', reward_id=0) }}"
+      data-delete-action="{{ url_for('people.reward_delete', reward_id=0) }}">{{ csrf_field() }}
+  <label class="field"><span>특허</span>
+    <select name="patent_id" required>
+      <option value="">— 선택 —</option>
+      {%- for p in patents %}<option value="{{ p.id }}" {% if new_patent == p.id %}selected{% endif %}>{{ p.label }}</option>{% endfor %}
+    </select>
+  </label>
+  <div class="form-grid">
+    <label class="field"><span>구분</span>
+      <select name="type" required>{% for t in REWARD_TYPES %}<option value="{{ t }}">{{ TYPE_LABELS[t] }}</option>{% endfor %}</select></label>
+    <label class="field"><span>상태</span>
+      <select name="status" required>{% for st in REWARD_STATUSES %}<option value="{{ st }}" {% if st == '미정' %}selected{% endif %}>{{ st }}</option>{% endfor %}</select></label>
+    <label class="field"><span>금액(원) <em class="muted">'100만' 입력 가능</em></span><input type="text" name="amount" inputmode="numeric" placeholder="예: 1,000,000"></label>
+    <label class="field"><span>지급일</span><input type="date" name="paid_date"></label>
+    <label class="field"><span>지급일 원문/메모</span><input type="text" name="paid_raw" placeholder="예: 미정리"></label>
+    <label class="field"><span>수령자</span>
+      <select name="person_id"><option value="">발명자 전체</option>
+        {%- for p in persons %}<option value="{{ p.id }}">{{ p.name }}{% if p.dept %} · {{ p.dept }}{% endif %}</option>{% endfor %}
+      </select></label>
+  </div>
+  <label class="field"><span>비고</span><input type="text" name="note"></label>
+  <div class="toolbar mb-0">
+    <button class="btn btn-danger btn-sm" type="button" data-pp-reward-delete hidden>삭제</button>
+    <span class="grow"></span>
+    <button class="btn btn-primary" type="submit">저장</button>
+  </div>
+</form>
+{% endcall %}
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/people.js') }}" defer></script>
+{%- if edit_id or new_patent %}
+<script>document.addEventListener("DOMContentLoaded", function () {
+  {%- if edit_id %}var b = document.querySelector('[data-reward-id="{{ edit_id }}"]'); if (b) b.click();
+  {%- else %}var n = document.querySelector('[data-pp-reward-new]'); if (n) n.click();{% endif %}
+});</script>
+{%- endif %}
+{% endblock %}

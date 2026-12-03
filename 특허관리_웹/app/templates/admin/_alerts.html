@@ -1,0 +1,16 @@
+{#- 알림 기준 (D-day 색 구간) -#}
+{%- from "components/icons.html" import icon -%}
+<div class="card narrow">
+  <div class="card-head"><h2>{{ icon('bell') }} 기한 알림 기준</h2></div>
+  <form class="card-body" method="post" action="{{ url_for('admin.alerts') }}">{{ csrf_field() }}
+    <div class="form-grid">
+      <label class="field"><span>임박(주황) — D-day 이하 일수</span>
+        <input type="number" name="alert_d30" min="1" max="729" value="{{ alert_d30 }}"></label>
+      <label class="field"><span>주의(노랑) — D-day 이하 일수</span>
+        <input type="number" name="alert_d90" min="2" max="730" value="{{ alert_d90 }}"></label>
+    </div>
+    <p class="help">기한 경과(음수)는 빨강입니다. 값은 setting <code>alert_d30</code>/<code>alert_d90</code> 에 저장됩니다.
+      현재 기한 계산(<code>deadlines.band_for</code>)과 알림 종은 기본값 30/90일을 사용하며, 이 설정을 읽도록 연결되면 반영됩니다.</p>
+    <button class="btn btn-primary" type="submit">{{ icon('check') }}저장</button>
+  </form>
+</div>
