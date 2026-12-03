@@ -7,16 +7,28 @@
 from __future__ import annotations
 
 import secrets
+import sys
 import tomllib
 from pathlib import Path
 from typing import Any
 
-# patent_web/ 폴더
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+# exe(PyInstaller)로 실행 중인지 여부
+FROZEN = bool(getattr(sys, "frozen", False))
+
+# 데이터·설정(data/, instance/)이 놓이는 기준 폴더.
+#   - 소스 실행: 프로젝트 폴더
+#   - exe 실행: exe 파일이 있는 폴더 (exe 내부 임시폴더에 데이터가 저장되면 안 되므로)
+PROJECT_ROOT = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parent.parent
+
+# 프로그램에 포함된 읽기 전용 리소스(migrations 등)의 기준 폴더
+RESOURCE_ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+
+# 기본 포트: 흔히 쓰이는 8080 과 겹치지 않도록 8573 사용
+DEFAULT_PORT = 8573
 
 DEFAULTS: dict[str, Any] = {
     "host": "0.0.0.0",
-    "port": 8080,
+    "port": DEFAULT_PORT,
     "data_dir": "data",
     "backup_dir": "",  # 빈 값 = data_dir/backups 만 사용
     "backup_times": ["12:30", "18:30"],
@@ -25,7 +37,7 @@ DEFAULTS: dict[str, Any] = {
     "session_idle_minutes": 30,
     # 아래는 내부용(테스트에서 덮어쓰기)
     "instance_dir": str(PROJECT_ROOT / "instance"),
-    "migrations_dir": str(PROJECT_ROOT / "migrations"),
+    "migrations_dir": str(RESOURCE_ROOT / "migrations"),
 }
 
 

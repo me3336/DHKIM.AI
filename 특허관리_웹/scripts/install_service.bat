@@ -7,7 +7,7 @@ REM   NSSM: https://nssm.cc 에서 받은 nssm.exe 를 PATH 또는 이 scripts �
 cd /d "%~dp0.."
 set "APPDIR=%CD%"
 set "SERVICE=PatentWeb"
-set "PORT=8080"
+set "PORT=8573"
 set "PY=%APPDIR%\.venv\Scripts\python.exe"
 
 net session >nul 2>nul

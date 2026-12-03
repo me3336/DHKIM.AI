@@ -24,17 +24,17 @@
 | 방법 | 설명 |
 |---|---|
 | `run.bat` | 창이 열려 있는 동안만 동작. 시험·임시 운영용 |
-| `scripts\install_service.bat` (관리자 권한) | NSSM 으로 Windows 서비스 `PatentWeb` 등록 → 부팅 시 자동 시작, 비정상 종료 시 재시작, 방화벽 TCP 8080(도메인/개인 프로필) 허용 |
+| `scripts\install_service.bat` (관리자 권한) | NSSM 으로 Windows 서비스 `PatentWeb` 등록 → 부팅 시 자동 시작, 비정상 종료 시 재시작, 방화벽 TCP 8573(도메인/개인 프로필) 허용 |
 
 서비스 관리: `nssm stop PatentWeb` / `nssm start PatentWeb` / `nssm restart PatentWeb`, 로그는 `data\service.log`.
 NSSM 이 없으면 스크립트가 받는 방법과 수동 명령을 안내합니다.
 
 ## 3. 접속 주소 공유
 
-- **관리자 설정 → 시스템 정보** 에 `http://<서버 LAN IP>:8080` 이 표시됩니다(복사 버튼). 사내 메신저로 공유하세요.
-- 서버 PC 이름으로도 접속 가능: `http://<PC이름>:8080`.
+- **관리자 설정 → 시스템 정보** 에 `http://<서버 LAN IP>:8573` 이 표시됩니다(복사 버튼). 사내 메신저로 공유하세요.
+- 서버 PC 이름으로도 접속 가능: `http://<PC이름>:8573`.
 - 서버 IP 가 바뀌지 않도록 공유기/전산팀에 **고정 IP(DHCP 예약)** 를 요청하는 것이 좋습니다.
-- 접속이 안 되면: ① 서버가 실행 중인지 ② 방화벽에서 TCP 8080 허용(`install_service.bat` 이 규칙 추가) ③ 같은 네트워크인지 확인.
+- 접속이 안 되면: ① 서버가 실행 중인지 ② 방화벽에서 TCP 8573 허용(`install_service.bat` 이 규칙 추가) ③ 같은 네트워크인지 확인.
 
 ## 4. 권한 비밀번호 설정
 
@@ -123,7 +123,7 @@ WantedBy=multi-user.target
 ```
 python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/python manage.py init-db
 sudo systemctl daemon-reload && sudo systemctl enable --now patent-web
-sudo ufw allow from 192.168.0.0/16 to any port 8080 proto tcp
+sudo ufw allow from 192.168.0.0/16 to any port 8573 proto tcp
 ```
 복원: `sudo systemctl stop patent-web && .venv/bin/python manage.py restore <파일> --yes && sudo systemctl start patent-web`.
 추가 백업 경로는 NAS 를 마운트한 경로(예: `/mnt/nas/patent_backup`)를 지정합니다.
@@ -132,8 +132,8 @@ sudo ufw allow from 192.168.0.0/16 to any port 8080 proto tcp
 
 | 증상 | 확인 |
 |---|---|
-| 다른 PC 에서 접속 안 됨 | 서버 실행 여부, 방화벽 TCP 8080, 주소(IP) 변경 여부 |
-| 포트 사용 중 오류 | 다른 프로그램이 8080 사용 → `instance\config.toml` 에서 `port` 변경 후 재시작, 방화벽 규칙도 변경 |
+| 다른 PC 에서 접속 안 됨 | 서버 실행 여부, 방화벽 TCP 8573, 주소(IP) 변경 여부 |
+| 포트 사용 중 오류 | 다른 프로그램이 8573 사용 → `instance\config.toml` 에서 `port` 변경 후 재시작, 방화벽 규칙도 변경 |
 | "백업 실패" 배너 | 관리자 설정 → 백업 기록의 메시지 확인. 공유폴더라면 쓰기 테스트, 서비스 로그온 계정 권한 확인 |
 | 백업 상태 "일부 실패" | 로컬 백업은 성공, 추가 경로 또는 엑셀 생성이 실패한 경우. 메시지 참고 |
 | 암호 잠김 | 10분 후 다시 시도, 또는 서버에서 `set-passcode` 로 재설정 |

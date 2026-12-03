@@ -14,3 +14,8 @@ instance/
 exports/
 *.xlsx
 !tests/fixtures/mini.xlsx
+
+# exe 빌드 산출물
+build/
+dist/
+*.exe

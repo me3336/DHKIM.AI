@@ -4,7 +4,7 @@
 기존 엑셀 `최신지식재산권현황.xlsm`(특허현황·결제현황 원장·대사·기한관리 시트)을 그대로 가져와
 목록·상세·비용 원장·연차료 기한·대사·발명자 포상·통계를 브라우저에서 관리하고, 다시 엑셀로 내보낼 수 있습니다.
 
-- 서버 PC 1대(Windows, Python 3.12) + 다른 PC 는 크롬/엣지로 `http://<서버IP>:8080` 접속
+- 서버 PC 1대(Windows, Python 3.12) + 다른 PC 는 크롬/엣지로 `http://<서버IP>:8573` 접속
 - 데이터: `data\patent.db`(SQLite) · 첨부 · 내보내기 · 자동 백업 — **`data\` 와 `instance\` 는 git 에 올리지 않습니다**
 - 권한: 계정 없이 3단계(조회 / 재경 / 관리자)를 암호로 전환. 조회 권한 응답에는 비용·포상 금액·개인연락처가 들어가지 않습니다.
 
@@ -15,8 +15,18 @@ install.bat                                              (가상환경·패키�
 .venv\Scripts\python.exe manage.py set-passcode admin    (관리자 암호)
 .venv\Scripts\python.exe manage.py set-passcode finance  (재경 암호)
 .venv\Scripts\python.exe manage.py import "D:\특허\...\최신지식재산권현황(26.11).xlsm"
-run.bat                                                  (http://localhost:8080)
+run.bat                                                  (http://localhost:8573)
 ```
+
+## exe 로 실행 (Python 설치 불필요)
+
+`build_exe.bat` 을 실행하면 이 폴더에 **`특허관리.exe`**(단일 파일, 약 17MB)가 만들어집니다.
+
+- `특허관리.exe` 더블클릭 → 서버 시작 + 브라우저가 `http://localhost:8573` 으로 자동 열림. **검은 창을 닫으면 서버 종료.**
+- 데이터는 **exe 와 같은 폴더의 `data\`, `instance\`** 를 사용합니다. 다른 PC/서버로 옮길 때는 `특허관리.exe` + `data\` + `instance\` 를 함께 복사하세요.
+- 관리 명령도 exe 로 실행 가능: `특허관리.exe set-passcode admin`, `특허관리.exe backup`, `특허관리.exe import "<xlsm 경로>"`
+- 브라우저 자동 열기를 끄려면 `특허관리.exe --no-browser`
+- 포트를 바꾸려면 `instance\config.toml` 에 `port = 번호` 를 적고 다시 실행 (기본 8573)
 
 상시 운영(Windows 서비스 등록·방화벽)은 `scripts\install_service.bat` — 자세한 내용은 운영 안내 참고.
 

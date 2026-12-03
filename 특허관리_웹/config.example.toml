@@ -3,7 +3,7 @@
 # (instance/ 폴더는 git 에 올라가지 않습니다)
 
 host = "0.0.0.0"
-port = 8080
+port = 8573
 
 # 데이터 폴더 (patent.db, attachments/, exports/, backups/) — 상대경로는 patent_web 기준
 data_dir = "data"
