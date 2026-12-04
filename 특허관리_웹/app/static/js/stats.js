@@ -51,6 +51,32 @@
     });
   }
 
+  // 연도별 추이: 출원 투자 vs 등록 지급수수료 실적(합산 없음) + 올해 이후 예상 연차료
+  function yearlyChart() {
+    const d = readJson("yearly-data");
+    const cv = document.getElementById("yearly-chart");
+    if (!d || !cv || !window.Chart) return;
+    new Chart(cv, {
+      type: "bar",
+      data: {
+        labels: d.labels.map((y) => y + "년"),
+        datasets: [
+          { label: "출원 투자(자산) 실적", data: d.app, backgroundColor: "#1f4fd8", borderRadius: 3 },
+          { label: "등록 지급수수료 실적", data: d.reg, backgroundColor: "#8a5200", borderRadius: 3 },
+          { label: "예상 연차료(추정)", data: d.est, backgroundColor: "#ebcf9f", borderRadius: 3 },
+        ],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { position: "top", align: "end", labels: { boxWidth: 12 } },
+          tooltip: { callbacks: { label: (c) => `${c.dataset.label} ${won(c.raw || 0)}원` } },
+        },
+        scales: { x: { grid: { display: false } }, y: { ticks: { callback: short } } },
+      },
+    });
+  }
+
   // 분기별 예산: 예상 연차료(추정) vs 연차료 실적 vs 기타 등록 지출 (모두 등록 지급수수료, 출원 투자와 합산 안 함)
   function quarterChart() {
     const d = readJson("quarter-data");
@@ -137,6 +163,7 @@
     pivotChart();
     budgetChart();
     quarterChart();
+    yearlyChart();
     document.querySelectorAll("table[data-sortable]").forEach(sortable);
     const f = document.getElementById("stats-filters");
     if (f) f.addEventListener("change", (e) => { if (e.target.tagName === "SELECT") f.submit(); });

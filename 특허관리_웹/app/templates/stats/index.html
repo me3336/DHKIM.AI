@@ -123,15 +123,56 @@
   {{ kpi_card('최대 지출 월', (peak.key ~ '월') if peak and peak.est_amount else '–', (peak.est_amount|won ~ '원 (추정)') if peak and peak.est_amount else None, icon_name='chart') }}
 </div>
 
-{#- 분기별 예측 vs 진행된 비용: 등록 지급수수료(REG)만. 출원 투자(APP)와 합산하지 않는다. #}
+{#- 연도별 추이: 출원 투자(자산)와 등록 지급수수료(비용)를 각각 보여 주고 합산하지 않는다. #}
+{%- macro delta(diff, pct) -%}
+  {%- if diff is none -%}<span class="muted">·</span>
+  {%- elif diff == 0 -%}<span class="muted">변동 없음</span>
+  {%- else -%}<span class="yoy">{{ '▲' if diff > 0 else '▼' }} {{ diff|abs|won }}</span>{% if pct is not none %} <span class="small muted">({{ '+' if diff > 0 else '−' }}{{ pct|abs }}%)</span>{% endif %}
+  {%- endif -%}
+{%- endmacro %}
+<section class="card card-flush mb-2 no-break" aria-labelledby="yt-title">
+  <div class="card-head"><h3 id="yt-title">{{ icon('chart') }} 연도별 추이 {{ trend.first }}~{{ trend.last }}년 — 출원 투자와 등록 지급수수료</h3>
+    <span class="sub">원장 작성일 기준 · 전년 대비 · 두 계정은 합산하지 않고 따로 비교</span></div>
+  <div class="card-body"><div class="chart-box"><canvas id="yearly-chart"></canvas></div></div>
+  <div class="table-wrap">
+  <table class="table trend-table">
+    <thead>
+      <tr><th rowspan="2">연도</th>
+        <th colspan="3" class="grp-app">출원 투자 (특허취득·자산)</th>
+        <th colspan="4" class="grp-reg">등록 지급수수료 (비용)</th><th rowspan="2" class="num">예상 연차료<br><span class="est-label">추정</span></th></tr>
+      <tr><th class="num">실적</th><th class="num">전년 대비</th><th class="num">건수</th>
+        <th class="num">실적</th><th class="num">전년 대비</th><th class="num">연차료</th><th class="num">기타</th></tr>
+    </thead>
+    <tbody>
+    {%- for t in trend.years %}
+      <tr class="{% if t.year == today.year %}y-current{% endif %}">
+        <td><b>{{ t.year }}년</b>{% if t.year == today.year %} <span class="tag tag-info">올해</span>{% elif t.year > today.year %} <span class="tag">예정</span>{% endif %}</td>
+        <td class="num">{{ t.app|won if t.app else '·' }}</td>
+        <td class="num">{{ delta(t.app_diff, t.app_pct) }}</td>
+        <td class="num muted">{{ t.app_count or '·' }}</td>
+        <td class="num">{{ t.reg|won if t.reg else '·' }}</td>
+        <td class="num">{{ delta(t.reg_diff, t.reg_pct) }}</td>
+        <td class="num">{{ t.reg_annuity|won if t.reg_annuity else '·' }}</td>
+        <td class="num">{{ t.reg_other|won if t.reg_other else '·' }}</td>
+        <td class="num">{% if t.est is none %}<span class="muted">·</span>{% else %}{{ t.est|won }}{% if t.est_unknown %} <span class="text-warn small">(미상 {{ t.est_unknown }}건)</span>{% endif %}{% endif %}</td>
+      </tr>
+    {%- endfor %}
+    </tbody>
+  </table>
+  </div>
+  <div class="card-foot small muted">▲ 늘어남 · ▼ 줄어듦(전년 대비). 전년 실적이 0이면 증감률은 표시하지 않습니다. 예상 연차료는 올해 이후 연도에만 계산하며, 과거 연도는 실적을 보세요.</div>
+</section>
+<script type="application/json" id="yearly-data">{{ {'labels': trend.years|map(attribute='year')|map('string')|list, 'app': trend.years|map(attribute='app')|list, 'reg': trend.years|map(attribute='reg')|list, 'est': trend.years|map(attribute='est')|list}|tojson }}</script>
+
+{#- 분기별 예측 vs 진행된 비용: 예산은 등록 지급수수료(REG) 기준. 출원 투자(APP) 실적은 별도 열로만 보이고 합산하지 않는다. #}
 <section class="card card-flush card-reg mb-2 no-break" aria-labelledby="qb-title">
   <div class="card-head"><h3 id="qb-title">{{ budget_year }}년 분기별 예산 — 예측과 진행된 비용 <span class="est-label">예상은 추정</span></h3>
-    <span class="sub">등록 지급수수료(비용) 기준 · 실적은 원장 작성일 기준 · 출원 투자(자산)는 포함하지 않음</span></div>
+    <span class="sub">등록 지급수수료(비용) 기준 · 실적은 원장 작성일 기준 · 출원 투자(자산)는 오른쪽 별도 열 (합산하지 않음)</span></div>
   <div class="card-body"><div class="chart-box short"><canvas id="quarter-chart"></canvas></div></div>
   <div class="table-wrap">
   <table class="table quarter-table">
     <thead><tr><th>분기</th><th>기간</th><th class="num">예상 연차료(추정)</th><th class="num">연차료 실적</th>
-      <th class="num">남은 예상</th><th class="num">진행률</th><th class="num">기타 등록 지출</th><th class="num">등록 지출 합계</th></tr></thead>
+      <th class="num">남은 예상</th><th class="num">진행률</th><th class="num">기타 등록 지출</th><th class="num">등록 지출 합계</th><th class="num col-app" title="출원 투자(자산)는 등록 지출과 합산하지 않습니다">출원 투자 실적<br><span class="small">(별도)</span></th></tr></thead>
     <tbody>
     {%- for q in quarters.quarters %}
       <tr class="q-{{ q.state }}">
@@ -143,12 +184,13 @@
         <td class="num">{{ (q.rate ~ '%') if q.rate is not none else '·' }}</td>
         <td class="num">{{ q.act_other|won if q.act_other else '·' }}</td>
         <td class="num"><b>{{ q.act_total|won if q.act_total else '·' }}</b></td>
+        <td class="num col-app">{{ q.app_actual|won if q.app_actual else '·' }}</td>
       </tr>
     {%- endfor %}
     </tbody>
     <tfoot><tr><td colspan="2">{{ budget_year }}년 합계</td><td class="num">{{ quarters.total.est_amount|won }}</td><td class="num">{{ quarters.total.act_annuity|won }}</td>
       <td class="num">{{ quarters.total.diff|won }}</td><td class="num">{{ (quarters.total.rate ~ '%') if quarters.total.rate is not none else '·' }}</td>
-      <td class="num">{{ quarters.total.act_other|won }}</td><td class="num">{{ quarters.total.act_total|won }}</td></tr></tfoot>
+      <td class="num">{{ quarters.total.act_other|won }}</td><td class="num">{{ quarters.total.act_total|won }}</td><td class="num col-app">{{ quarters.total.app_actual|won }}</td></tr></tfoot>
   </table>
   </div>
   <div class="card-foot small muted">진행률 = 연차료 실적 ÷ 예상 연차료. ‘기타 등록 지출’은 연차·유지·갱신이 아닌 등록 원장 지출(등록료 등)이라 예상과 비교하지 않고 따로 표시합니다.</div>

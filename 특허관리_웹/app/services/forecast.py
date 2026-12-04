@@ -140,7 +140,7 @@ QUARTER_MONTHS = ("1~3월", "4~6월", "7~9월", "10~12월")
 
 
 def quarterly_budget(session: Session, year: int, rows: list[dict], today: date | None = None) -> dict:
-    """year 의 분기별 '예측 vs 진행된 비용'. 등록 지급수수료(REG)만 다룬다 — 출원 투자(APP)와 합산 금지.
+    """year 의 분기별 '예측 vs 진행된 비용'. 예산·예상은 등록 지급수수료(REG) 기준이다. 출원 투자(APP) 실적은 별도 열(app_actual)로만 두고 합산하지 않는다.
 
     rows: forecast_next_year(year=year) 결과(연차료 예상). 분기는 납기일(예상) / 원장 작성일(실적) 기준.
     실적은 REG 원장 합계(세액제외, 작성일 기준)를 연차료(content 에 연차·유지·갱신)와 기타로 나눈다.
@@ -157,7 +157,7 @@ def quarterly_budget(session: Session, year: int, rows: list[dict], today: date 
     qs = [{
         "q": i + 1, "label": QUARTER_LABELS[i], "months": QUARTER_MONTHS[i],
         "est_amount": 0, "est_count": 0, "unknown_count": 0,
-        "act_annuity": 0, "act_other": 0, "act_count": 0,
+        "act_annuity": 0, "act_other": 0, "act_count": 0, "app_actual": 0, "app_count": 0,
     } for i in range(4)]
     for r in rows:
         if r["due_date"].year != year:
@@ -170,7 +170,7 @@ def quarterly_budget(session: Session, year: int, rows: list[dict], today: date 
             q["est_amount"] += int(r["est_amount"])
     ledger = session.scalars(
         select(LedgerEntry).where(
-            LedgerEntry.ledger == "REG", LedgerEntry.deleted_at.is_(None),
+            LedgerEntry.ledger.in_(("REG", "APP")), LedgerEntry.deleted_at.is_(None),
             LedgerEntry.total.is_not(None), LedgerEntry.written_date.is_not(None),
         )
     )
@@ -178,6 +178,10 @@ def quarterly_budget(session: Session, year: int, rows: list[dict], today: date 
         if e.written_date.year != year:
             continue
         q = qs[(e.written_date.month - 1) // 3]
+        if e.ledger == "APP":            # 출원 투자: 별도 열로만 보여 주고 등록 지출과 합산하지 않는다
+            q["app_count"] += 1
+            q["app_actual"] += int(e.total)
+            continue
         q["act_count"] += 1
         q["act_annuity" if _is_annuity(e.content) else "act_other"] += int(e.total)
 
@@ -197,6 +201,66 @@ def quarterly_budget(session: Session, year: int, rows: list[dict], today: date 
         cum_act += q["act_annuity"]
         q["cum_est"], q["cum_act"] = cum_est, cum_act
     total = {k: sum(q[k] for q in qs) for k in
-             ("est_amount", "est_count", "unknown_count", "act_annuity", "act_other", "act_total", "act_count", "diff")}
+             ("est_amount", "est_count", "unknown_count", "act_annuity", "act_other", "act_total", "act_count", "diff",
+              "app_actual", "app_count")}
     total["rate"] = round(total["act_annuity"] / total["est_amount"] * 100) if total["est_amount"] else None
     return {"year": year, "quarters": qs, "total": total}
+
+
+def _yoy(cur: int, prev: int | None) -> tuple[int | None, int | None]:
+    """(증감액, 증감률%) — 전년 값이 없거나 0 이면 증감률은 None."""
+    if prev is None or (cur == 0 and prev == 0):   # 자료가 없는 해끼리는 '변동 없음'이 아니라 비교 불가
+        return None, None
+    diff = cur - prev
+    return diff, (round(diff / prev * 100) if prev else None)
+
+
+def yearly_trend(session: Session, year: int, span: int = 5, today: date | None = None) -> dict:
+    """year 로 끝나는 span 개 연도의 '출원 투자 / 등록 지급수수료' 실적과 전년 대비 추이.
+
+    두 계정은 합산하지 않고 각각의 열로만 둔다. 실적은 원장 작성일·합계(세액제외) 기준.
+    예상 연차료(est)는 올해 이후 연도에만 채우고(과거는 실적이 있으므로 None) 등록 지급수수료 쪽 참고값이다.
+    첫 연도의 전년 대비도 계산되도록 한 해 앞부터 집계한다.
+
+    반환: {"years": [{"year", "app", "app_count", "app_diff", "app_pct",
+                      "reg", "reg_count", "reg_annuity", "reg_other", "reg_diff", "reg_pct",
+                      "est", "est_unknown"}], "first": year-span+1, "last": year}
+    """
+    today = today or date.today()
+    first = year - span + 1
+    sums = {"APP": defaultdict(lambda: [0, 0]), "REG": defaultdict(lambda: [0, 0]), "ANN": defaultdict(int)}
+    for e in session.scalars(
+        select(LedgerEntry).where(
+            LedgerEntry.deleted_at.is_(None), LedgerEntry.total.is_not(None), LedgerEntry.written_date.is_not(None),
+        )
+    ):
+        y = e.written_date.year
+        if y < first - 1 or y > year or e.ledger not in ("APP", "REG"):
+            continue
+        cell = sums[e.ledger][y]
+        cell[0] += int(e.total)
+        cell[1] += 1
+        if e.ledger == "REG" and _is_annuity(e.content):
+            sums["ANN"][y] += int(e.total)
+
+    out = []
+    prev_app = sums["APP"][first - 1][0] if (first - 1) in sums["APP"] else None
+    prev_reg = sums["REG"][first - 1][0] if (first - 1) in sums["REG"] else None
+    for y in range(first, year + 1):
+        app, app_n = sums["APP"][y] if y in sums["APP"] else (0, 0)
+        reg, reg_n = sums["REG"][y] if y in sums["REG"] else (0, 0)
+        ann = sums["ANN"][y] if y in sums["ANN"] else 0
+        est = est_unknown = None
+        if y >= today.year:
+            fr = forecast_next_year(session, year=y, today=today)
+            est = sum(r["est_amount"] or 0 for r in fr)
+            est_unknown = sum(1 for r in fr if r["est_amount"] is None)
+        app_diff, app_pct = _yoy(app, prev_app)
+        reg_diff, reg_pct = _yoy(reg, prev_reg)
+        out.append({
+            "year": y, "app": app, "app_count": app_n, "app_diff": app_diff, "app_pct": app_pct,
+            "reg": reg, "reg_count": reg_n, "reg_annuity": ann, "reg_other": reg - ann,
+            "reg_diff": reg_diff, "reg_pct": reg_pct, "est": est, "est_unknown": est_unknown,
+        })
+        prev_app, prev_reg = app, reg
+    return {"years": out, "first": first, "last": year}

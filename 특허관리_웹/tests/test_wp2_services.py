@@ -265,6 +265,32 @@ def test_quarterly_budget_separates_ledgers(db):
     assert t["est_amount"] == 160 and t["act_annuity"] == 130 and t["act_other"] == 500
     assert t["act_total"] == 630            # 출원 투자 777 은 어디에도 합산되지 않는다
     assert q[3]["cum_est"] == 160 and q[3]["cum_act"] == 130
+    assert q[0]["app_actual"] == 777 and t["app_actual"] == 777           # 출원 투자는 별도 열에만
+
+
+def test_yearly_trend_keeps_ledgers_apart_with_yoy(db):
+    """연도별 추이: 출원 투자와 등록 지급수수료는 각각 집계·전년 대비하고 합산하지 않는다."""
+    def add(**kw):
+        db.add(LedgerEntry(no=998, kind="특허", **kw))
+    add(ledger="APP", written_date=date(2038, 5, 1), content="출원", total=1000)
+    add(ledger="APP", written_date=date(2039, 5, 1), content="출원", total=1500)
+    add(ledger="APP", written_date=date(2040, 5, 1), content="출원", total=1200)
+    add(ledger="REG", written_date=date(2039, 6, 1), content="연차료", total=200)
+    add(ledger="REG", written_date=date(2040, 6, 1), content="연차료", total=300)
+    add(ledger="REG", written_date=date(2040, 7, 1), content="등록료", total=100)
+    add(ledger="REG", written_date=date(2040, 8, 1), content="연차료", total=999, deleted_at=datetime(2040, 8, 2))
+    db.flush()
+    tr = forecast.yearly_trend(db, 2040, span=3, today=date(2040, 9, 1))
+    ys = {y["year"]: y for y in tr["years"]}
+    assert tr["first"] == 2038 and [y["year"] for y in tr["years"]] == [2038, 2039, 2040]
+    assert ys[2039]["app"] == 1500 and ys[2039]["app_diff"] == 500 and ys[2039]["app_pct"] == 50
+    assert ys[2040]["app_diff"] == -300 and ys[2040]["app_pct"] == -20
+    assert ys[2040]["reg"] == 400 and ys[2040]["reg_annuity"] == 300 and ys[2040]["reg_other"] == 100
+    assert ys[2040]["reg_diff"] == 200 and ys[2040]["reg_pct"] == 100       # 200 → 400
+    assert ys[2038]["reg"] == 0 and ys[2038]["app_diff"] is None            # 한 해 앞(2037) 자료 없음
+    assert ys[2039]["reg_pct"] is None                                       # 전년 실적 0 → 증감률 없음
+    assert ys[2038]["est"] is None and ys[2040]["est"] is not None            # 예상은 올해 이후만
+    assert "total" not in ys[2040] and ys[2040]["app"] + ys[2040]["reg"] != ys[2040]["reg"]  # 합산 키 없음
 
 
 def test_forecast_default_year(db, data):

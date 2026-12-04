@@ -91,7 +91,8 @@ def index():
         ctx["pivot"] = _pivot(s, p, "agent")
     else:
         year, rows, summary = _budget(s, p, today)
-        ctx.update(budget_year=year, budget_rows=rows, budget=summary, quarters=_quarters(s, year, rows, today))
+        ctx.update(budget_year=year, budget_rows=rows, budget=summary, quarters=_quarters(s, year, rows, today),
+                   trend=forecast.yearly_trend(s, year, 5, today))
     axis_labels = {a["key"]: a["label"] for a in stats.pivot_axes()}
     return render_template(
         "stats/index.html", title="비용 통계·예산", tab=tab, tabs=TABS, p=p,
@@ -186,14 +187,22 @@ def export_xlsx():
                                ["합계", summ["total"]["count"], summ["total"]["est_amount"],
                                 summ["total"]["unknown_count"]])
         qb = _quarters(s, year, rows, today)
+        tr = forecast.yearly_trend(s, year, 5, today)
+        ws4 = wb.create_sheet("연도별 추이")
+        tlab = ["연도", "출원 투자(자산) 실적", "전년 대비", "증감률(%)", "등록 지급수수료 실적", "전년 대비", "증감률(%)",
+                "연차료 실적", "기타 등록 지출", "예상 연차료(추정)"]
+        tdata = [[t["year"], t["app"], t["app_diff"], t["app_pct"], t["reg"], t["reg_diff"], t["reg_pct"],
+                  t["reg_annuity"], t["reg_other"], t["est"]] for t in tr["years"]]
+        _write_table(ws4, 1, f"{tr['first']}~{tr['last']}년 추이 — 출원 투자(자산)와 등록 지급수수료(비용)는 합산하지 않음 (실적=작성일 기준)",
+                     tlab, [8, 20, 14, 12, 20, 14, 12, 16, 16, 18], tdata, {2, 3, 5, 6, 8, 9, 10})
         ws3 = wb.create_sheet("분기별 예산")
-        qlab = ["분기", "기간", "예상 연차료(추정)", "연차료 실적", "남은 예상", "진행률(%)", "기타 등록 지출", "등록 지출 합계"]
+        qlab = ["분기", "기간", "예상 연차료(추정)", "연차료 실적", "남은 예상", "진행률(%)", "기타 등록 지출", "등록 지출 합계", "출원 투자 실적(별도)"]
         qdata = [[q["label"], q["months"], q["est_amount"], q["act_annuity"], q["diff"], q["rate"],
-                  q["act_other"], q["act_total"]] for q in qb["quarters"]]
+                  q["act_other"], q["act_total"], q["app_actual"]] for q in qb["quarters"]]
         qt = qb["total"]
         _write_table(ws3, 1, f"{year}년 분기별 예산 — 등록 지급수수료(비용) 기준, 출원 투자는 포함하지 않음 (실적=작성일 기준)",
-                     qlab, [10, 12, 18, 16, 16, 12, 16, 18], qdata, {3, 4, 5, 7, 8},
-                     ["합계", "", qt["est_amount"], qt["act_annuity"], qt["diff"], qt["rate"], qt["act_other"], qt["act_total"]])
+                     qlab, [10, 12, 18, 16, 16, 12, 16, 18, 20], qdata, {3, 4, 5, 7, 8, 9},
+                     ["합계", "", qt["est_amount"], qt["act_annuity"], qt["diff"], qt["rate"], qt["act_other"], qt["act_total"], qt["app_actual"]])
         name = f"연차료예측_{year}_{today:%Y%m%d}.xlsx"
     elif tab == "agents":
         pv = _pivot(s, p, "agent")
