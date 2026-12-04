@@ -400,7 +400,8 @@ def test_contract_dataclasses():
     from app.services.deadlines import DeadlineInfo, band_for
     from app.services.inventors import InventorToken
 
-    assert CostPair(app=1, reg=2).total == 3 and CostPair().reg_overridden is False
+    assert not hasattr(CostPair(app=1, reg=2), "total")   # 출원(투자)/등록(지급수수료)은 합산하지 않는다
+    assert CostPair().reg_overridden is False
     assert set(DeadlineInfo.__dataclass_fields__) == {"patent_id", "expiry_date", "next_due", "year_no", "dday", "note", "band"}
     assert [band_for(x) for x in (None, -1, 0, 30, 31, 90, 91)] == ["none", "overdue", "d30", "d30", "d90", "d90", "later"]
     assert InventorToken("홍길동", "REAL", "홍길동(실)").role == "REAL"

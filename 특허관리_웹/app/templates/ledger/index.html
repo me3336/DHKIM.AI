@@ -4,7 +4,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/ledger.css') }}">
 {% endblock %}
 
-{% block subtitle %}<p>결제현황 원장 — 합계(세액제외) = 수임료 + 관납료·연차료 + 송금수수료. 부가세는 합계에 포함하지 않습니다.</p>{% endblock %}
+{% block subtitle %}<p>결제현황 원장 — 합계(세액제외) = 수임료 + 관납료·연차료 + 송금수수료. 부가세는 합계에 포함하지 않습니다. <b>출원 원장은 투자(특허취득·자산), 등록 원장은 지급수수료(비용)</b>로 계정이 달라 합산하지 않습니다.</p>{% endblock %}
 {% block actions %}
   <button type="button" class="btn" @click="$dispatch('ledger-annuity')">{{ icon('receipt') }}연차료 입력</button>
   <button type="button" class="btn btn-primary" @click="$dispatch('ledger-new')">{{ icon('plus') }}원장 추가</button>

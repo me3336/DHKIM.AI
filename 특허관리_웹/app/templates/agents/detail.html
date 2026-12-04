@@ -5,7 +5,7 @@
 {% block breadcrumb %}<div class="breadcrumb"><a href="{{ url_for('agents.index') }}">대리인</a> ›</div>{% endblock %}
 {% block subtitle %}{% if agent.aliases %}<p>별칭: {% for al in agent.aliases %}<span class="tag">{{ al }}</span> {% endfor %}</p>{% endif %}{% endblock %}
 {% block actions %}
-  {% if can('finance') %}<a class="btn" href="{{ url_for('ledger.index', tab='ALL', agent=agent.name) }}">{{ icon('receipt') }}원장 보기</a>{% endif %}
+  {% if can('finance') %}<a class="btn" href="{{ url_for('ledger.index', tab='APP', agent=agent.name) }}">{{ icon('receipt') }}원장 보기</a>{% endif %}
   {% if can('admin') %}
     <a class="btn" href="{{ url_for('agents.edit', agent_id=agent.id) }}">{{ icon('edit') }}수정</a>
     <form method="post" action="{{ url_for('agents.delete', agent_id=agent.id) }}" class="inline"
@@ -48,14 +48,16 @@
         {% if not status_counts %}<span class="muted">담당 특허가 없습니다.</span>{% endif %}
       </div>
       {% if can('finance') %}
-      <h3 style="margin-top:16px">연도별 원장 합계 <span class="muted small">(세액제외)</span></h3>
-      {% if year_totals %}
+      {% for led, led_label in (('APP', '출원 투자(특허취득·자산)'), ('REG', '등록 지급수수료(비용)')) %}
+      <h3 style="margin-top:16px">연도별 {{ led_label }} <span class="muted small">(세액제외 · 출원/등록은 합산하지 않음)</span></h3>
+      {% if year_totals[led] %}
       <table class="table compact">
         <thead><tr><th>연도</th><th class="num">합계(원)</th></tr></thead>
-        <tbody>{% for y, v in year_totals.items() %}<tr><td>{{ y }}</td><td class="num">{{ money(v) }}</td></tr>{% endfor %}</tbody>
-        <tfoot><tr><td>합계</td><td class="num">{{ money(year_totals.values()|sum) }}</td></tr></tfoot>
+        <tbody>{% for y, v in year_totals[led].items() %}<tr><td>{{ y }}</td><td class="num">{{ money(v) }}</td></tr>{% endfor %}</tbody>
+        <tfoot><tr><td>{{ led_label }} 합계</td><td class="num">{{ money(year_totals[led].values()|sum) }}</td></tr></tfoot>
       </table>
       {% else %}<p class="muted">원장 기록이 없습니다.</p>{% endif %}
+      {% endfor %}
       {% endif %}
     </div>
   </section>

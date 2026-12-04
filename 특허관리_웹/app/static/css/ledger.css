@@ -2,7 +2,7 @@
 
 /* ───── 원장 필터 바 ───── */
 .ledger-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; padding: 12px 14px; margin-bottom: 12px; }
-.ledger-filters label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.ledger-filters label { display: grid; gap: 4px; font-size: 0.8571rem; font-weight: 600; color: var(--text-2); }
 .ledger-filters label.check { display: flex; align-items: center; gap: 6px; height: 34px; font-weight: 400; }
 .ledger-filters label.grow { flex: 1; min-width: 220px; }
 .ledger-filters label.grow input { width: 100%; }
@@ -20,7 +20,7 @@ input.readonly, input[readonly] { background: var(--surface-2); color: var(--tex
   position: absolute; z-index: 20; top: 100%; left: 0; right: 0; max-height: 260px; overflow: auto; margin: 2px 0 0; padding: 4px;
   list-style: none; background: #fff; border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow-lg);
 }
-.picker-list li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 12.5px; }
+.picker-list li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 0.8929rem; }
 .picker-list li:hover { background: var(--primary-50); }
 .picker-list li span:nth-child(3) { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -34,12 +34,12 @@ input.readonly, input[readonly] { background: var(--surface-2); color: var(--tex
 .agent-card .card-body { flex: 1; display: grid; gap: 10px; }
 .status-counts { display: flex; flex-wrap: wrap; gap: 6px; }
 .status-counts .chip b { margin-left: 4px; font-family: var(--font-num); }
-.year-totals { font-size: 12.5px; }
+.year-totals { font-size: 0.8929rem; }
 .year-totals td { padding: 3px 8px; }
 .contact-private { border-top: 1px dashed var(--border); padding-top: 8px; }
 
 /* ───── 대사 ───── */
-.recon-title { font-size: 20px; font-weight: 800; margin: 0 0 14px; letter-spacing: -.01em; }
+.recon-title { font-size: 1.4286rem; font-weight: 800; margin: 0 0 14px; letter-spacing: -.01em; }
 .recon-table td.diff-nonzero { color: var(--danger); font-weight: 800; background: var(--danger-50); }
 .recon-table td.diff-zero { color: var(--good); }
 .recon-table input.book {

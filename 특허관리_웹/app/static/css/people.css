@@ -11,14 +11,14 @@ tr.pp-unpaid td { background: #fffbeb; }
 tr.pp-keep td { background: #ecfdf5; }
 
 .pp-dups .card-body { max-height: 70vh; overflow: auto; }
-.pp-dup-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 13px; }
+.pp-dup-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 0.9286rem; }
 .pp-dup-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding-bottom: 8px; border-bottom: 1px dashed var(--border); }
 .pp-dup-list li .btn { margin-left: auto; }
 
 .pp-inline { display: inline-flex; gap: 4px; align-items: center; margin: 0; }
 .pp-inline select { height: 28px; padding: 0 6px; }
 .pp-inline input[type=number] { width: 64px; height: 28px; padding: 0 6px; }
-.pp-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.pp-check { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9286rem; cursor: pointer; }
 .pp-check input { width: auto; height: auto; }
 
 /* 포상 상태 태그 */

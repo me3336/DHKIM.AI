@@ -55,7 +55,7 @@ def test_pages_render_for_finance(as_role, seeded, monkeypatch):
     from app.services import costs
     monkeypatch.setattr(costs, "reconcile_table", lambda s: [])
     c = as_role("finance")
-    for path in ("/ledger/", "/ledger/?tab=REG", "/ledger/?tab=ALL", "/reconcile/", "/agents/", "/agents/1"):
+    for path in ("/ledger/", "/ledger/?tab=REG", "/reconcile/", "/agents/", "/agents/1"):
         r = c.get(path)
         assert r.status_code == 200, path
 
@@ -81,7 +81,7 @@ def test_agents_full_for_finance(as_role, seeded):
     assert it["agent"]["mobile"] == "010-1234-5678" and it["agent"]["contact_name"] == "김담당"
     # 특허 #1 은 agent_name 'jm'(별칭) → 매칭, #2 는 agent_id
     assert it["status_counts"] == {"등록": 1, "출원": 1}
-    assert it["year_totals"] == {"2024": 1500}
+    assert it["year_totals"] == {"APP": {"2024": 1500}, "REG": {}}   # 출원/등록 원장은 따로 집계
 
 
 def test_agent_admin_crud(as_role, seeded, app):

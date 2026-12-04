@@ -8,7 +8,7 @@ from datetime import date, datetime
 from typing import Any
 
 from app.db import Base
-from app.models.ledger import LEDGER_LABELS, LEDGERS, Agent, LedgerEntry
+from app.models.ledger import LEDGER_ACCOUNT_LABELS, LEDGER_LABELS, LEDGERS, Agent, LedgerEntry
 from app.models.patent import CLOSED_STATUSES, KINDS, STATUSES, Attachment, DeadlineAck, Patent
 from app.models.people import REWARD_STATUSES, REWARD_TYPES, REWARD_UNIT, PatentInventor, Person, Reward
 from app.models.rules import AnnuityRule, CodeBusinessUnit, CodeStatus, Country, ReconcileBook, TermRule
@@ -21,7 +21,7 @@ __all__ = [
     "Reward", "CodeStatus", "CodeBusinessUnit", "Country", "TermRule", "AnnuityRule", "ReconcileBook",
     "AuditLog", "ImportBatch", "ExportLog", "DataIssue", "Setting", "SavedFilter", "BackupLog",
     "get_setting", "set_setting", "model_to_dict",
-    "KINDS", "STATUSES", "CLOSED_STATUSES", "LEDGERS", "LEDGER_LABELS",
+    "KINDS", "STATUSES", "CLOSED_STATUSES", "LEDGERS", "LEDGER_LABELS", "LEDGER_ACCOUNT_LABELS",
     "REWARD_TYPES", "REWARD_STATUSES", "REWARD_UNIT",
 ]
 

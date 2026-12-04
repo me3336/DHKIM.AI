@@ -92,24 +92,28 @@ def _patent_status_counts(session: Session) -> dict[int, dict[str, int]]:
     return {k: dict(v) for k, v in out.items()}
 
 
-def _ledger_year_totals(session: Session) -> dict[int, dict[str, int]]:
-    """agent.id → {연도: 합계(원)}. agent_id 우선, 없으면 agent_text 매칭."""
+def _ledger_year_totals(session: Session) -> dict[int, dict[str, dict[str, int]]]:
+    """agent.id → {"APP": {연도: 합계}, "REG": {연도: 합계}}. agent_id 우선, 없으면 agent_text 매칭.
+
+    출원(투자·자산)과 등록(지급수수료·비용)은 계정이 달라 원장별로 따로 집계한다 (합산 없음).
+    """
     idx = agent_index(session)
-    out: dict[int, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    out: dict[int, dict[str, dict[str, int]]] = defaultdict(lambda: {"APP": defaultdict(int), "REG": defaultdict(int)})
     year = func.strftime("%Y", LedgerEntry.written_date)
     rows = session.execute(
-        select(LedgerEntry.agent_id, LedgerEntry.agent_text, year, func.sum(LedgerEntry.total))
+        select(LedgerEntry.agent_id, LedgerEntry.agent_text, LedgerEntry.ledger, year, func.sum(LedgerEntry.total))
         .where(LedgerEntry.deleted_at.is_(None))
-        .group_by(LedgerEntry.agent_id, LedgerEntry.agent_text, year)
+        .group_by(LedgerEntry.agent_id, LedgerEntry.agent_text, LedgerEntry.ledger, year)
     )
-    for agent_id, agent_text, y, total in rows:
+    for agent_id, agent_text, ledger, y, total in rows:
         aid = agent_id
         if aid is None:
             a = idx.get(_norm(agent_text))
             aid = a.id if a else None
-        if aid is not None:
-            out[aid][y or "연도없음"] += int(total or 0)
-    return {k: dict(sorted(v.items(), reverse=True)) for k, v in out.items()}
+        if aid is not None and ledger in ("APP", "REG"):
+            out[aid][ledger][y or "연도없음"] += int(total or 0)
+    return {k: {led: dict(sorted(v[led].items(), reverse=True)) for led in ("APP", "REG")}
+            for k, v in out.items()}
 
 
 def _parse_aliases(raw: str | None) -> list[str]:
@@ -156,7 +160,7 @@ def index():
             "agent": agent_dict(a, role),
             "status_counts": c,
             "patent_total": sum(c.values()),
-            "year_totals": totals.get(a.id, {}),
+            "year_totals": totals.get(a.id, {"APP": {}, "REG": {}}),
         })
     if request.accept_mimetypes.best == "application/json" or request.args.get("format") == "json":
         return jsonify(items=items)
@@ -166,7 +170,7 @@ def index():
 @bp.get("/<int:agent_id>")
 @require_role("viewer")
 def detail(agent_id: int):
-    """대리인 상세: 연락처, 상태별 건수, 담당 특허 목록, (finance+) 연도별 원장 합계."""
+    """대리인 상세: 연락처, 상태별 건수, 담당 특허 목록, (finance+) 연도별 원장 합계(출원 투자 / 등록 지급수수료 별도)."""
     s = get_session()
     role = current_role()
     a = s.get(Agent, agent_id)
@@ -180,7 +184,8 @@ def detail(agent_id: int):
         if p.agent_id == a.id or (p.agent_id is None and _norm(p.agent_name) in keys)
     ]
     counts = _patent_status_counts(s).get(a.id, {})
-    year_totals = _ledger_year_totals(s).get(a.id, {}) if has_role("finance", role) else {}
+    year_totals = (_ledger_year_totals(s).get(a.id, {"APP": {}, "REG": {}})
+                   if has_role("finance", role) else {})
     data = agent_dict(a, role)
     if request.args.get("format") == "json":
         return jsonify(agent=data, status_counts=counts, year_totals=year_totals,

@@ -82,6 +82,7 @@ A 작성일 / B NO / C 대리인('지로'=특허청 직납, '마크프로'=연�
 - **출원비용** = Σ ledger.total where ledger='APP' and no=patent.no and kind=patent.kind (deleted 제외).
 - **등록비용** = reg_cost_override 있으면 그 값, 없으면 Σ total where ledger='REG' and no, kind 일치 and status_at = patent.status.
 - 원장 입력: vat 기본 = round(fee*0.1)(수정 가능), total = fee+official_fee+remit_fee(total_only면 직접 입력).
+- **출원/등록 비용 분리(합산 금지)**: `결제현황(출원 투자-특허취득)`은 **투자 → 특허취득(자산)**, `결제현황(등록 지급수수-특허)`는 **지급수수료(비용)** 로 계정이 다르다. 웹도 엑셀처럼 어떤 화면·API·내보내기에서도 두 금액을 더하지 않는다. 비용 통계는 원장(출원/등록) 단위로만 조회(‘전체’ 선택지·합계 열 없음), 대시보드는 올해 출원 투자/등록 지급수수료 KPI와 추이 차트를 따로, 원장 화면은 출원·등록 탭만(‘전체’ 탭 없음), 대리인 연도별 합계도 원장별, 특허 상세 비용 탭에도 ‘합계’ 카드 없음. 라벨은 `LEDGER_ACCOUNT_LABELS`(app/models/ledger.py) 한 곳에서 관리.
 - **대사**: 상태별 건수(COUNTIF), 경영지원 = Σ 출원비용(kind, status='등록') / 출원중 = Σ 출원비용(kind, status='출원'), 장부(reconcile_book)와 차이.
 - **존속만료일**: term_rule (특허·디자인 출원+20y, 실용신안 출원+10y, 상표 등록+10y 단위 갱신 → 무기한, 다음 갱신일 표시).
 - **다음 납기** (status='등록'만):

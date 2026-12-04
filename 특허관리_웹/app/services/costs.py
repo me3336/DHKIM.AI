@@ -32,10 +32,7 @@ class CostPair:
     app: int = 0                 # 출원비용
     reg: int = 0                 # 등록비용 (override 반영 후)
     reg_overridden: bool = False # reg 가 reg_cost_override 값인가
-
-    @property
-    def total(self) -> int:
-        return self.app + self.reg
+    # 출원비용(투자·자산)과 등록비용(지급수수료)은 계정이 달라 합산 속성을 두지 않는다.
 
 
 # ───────────────────────── 내부 집계 ─────────────────────────
@@ -178,9 +175,9 @@ def cost_breakdown_summary(session: Session, patent: Patent) -> dict[str, Any]:
 
 
 def ledger_totals(session: Session) -> dict[str, Any]:
-    """원장 총계 (삭제 제외). 검증 기준: 원본 출원 K합 / 등록 K합.
+    """원장별 총계 (삭제 제외). 검증 기준: 원본 출원 K합 / 등록 K합. 두 원장은 합산하지 않는다.
 
-    반환: {"APP": int, "REG": int, "ALL": int, "counts": {"APP": n, "REG": n}}
+    반환: {"APP": int, "REG": int, "counts": {"APP": n, "REG": n}}
     """
     q = (
         select(LedgerEntry.ledger, func.coalesce(func.sum(LedgerEntry.total), 0), func.count(LedgerEntry.id))
@@ -191,7 +188,6 @@ def ledger_totals(session: Session) -> dict[str, Any]:
     for led, s, n in session.execute(q):
         out[led] = int(s or 0)
         out["counts"][led] = int(n)
-    out["ALL"] = out["APP"] + out["REG"]
     return out
 
 

@@ -23,8 +23,8 @@
     {% if deadline is defined or costs is defined %}
     <div class="pl-drawer-kpis">
       {% if costs is defined %}
-        <div class="pl-mini"><span>출원비용</span><b>{{ money(costs.app if costs else none) }}</b></div>
-        <div class="pl-mini"><span>등록비용{% if costs and costs.reg_overridden %} <em class="muted">(직접입력)</em>{% endif %}</span><b>{{ money(costs.reg if costs else none) }}</b></div>
+        <div class="pl-mini"><span>출원 투자(자산)</span><b>{{ money(costs.app if costs else none) }}</b></div>
+        <div class="pl-mini"><span>등록 지급수수료{% if costs and costs.reg_overridden %} <em class="muted">(직접입력)</em>{% endif %}</span><b>{{ money(costs.reg if costs else none) }}</b></div>
       {% endif %}
       {% if deadline is defined %}
         <div class="pl-mini"><span>다음 납기</span>

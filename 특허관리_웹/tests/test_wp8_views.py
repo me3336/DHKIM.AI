@@ -96,7 +96,8 @@ def test_finance_dashboard_kpis(as_role, data, app, db):
     c = as_role("finance")
     html = c.get("/").get_data(as_text=True)
     assert "등록 유지 건수" in html and "다가오는 기한" in html and "추정" in html
-    assert f"{BIG + 1000:,}" in html                 # 올해 지출 = 작성일 올해 전체 원장
+    assert f"{BIG:,}" in html and "1,000" in html    # 올해 출원 투자 / 올해 등록 지급수수료를 각각 표시
+    assert f"{BIG + 1000:,}" not in html             # 출원(투자·자산)+등록(지급수수료) 합산 금액은 어디에도 없다
     assert "최근 변경" not in html                   # admin 전용
 
     with app.test_request_context():
@@ -105,12 +106,13 @@ def test_finance_dashboard_kpis(as_role, data, app, db):
     assert k["registered"] == 4
     assert k["d30"] == 1 and k["d90"] == 1 and k["within90"] == 2
     assert k["suspects"] == 1                        # '세정 장치' 직전 회차
-    assert k["spend_this_year"] == BIG + 1000
+    assert k["spend_app_this_year"] == BIG and k["spend_reg_this_year"] == 1000
+    assert "spend_this_year" not in k
     assert k["forecast_year"] == TODAY.year + 1
     assert [t["p"].no for t in ctx["top"]][:3] == [1, 2, 3]
     assert len(ctx["monthly"]["counts"]) == 12
     assert ctx["trend"]["labels"][-1] == str(TODAY.year) and len(ctx["trend"]["labels"]) == 10
-    assert ctx["trend"]["APP"][-1] == BIG
+    assert ctx["trend"]["APP"][-1] == BIG and ctx["trend"]["REG"][-1] == 1000
     assert "audits" not in ctx
 
 
@@ -230,7 +232,10 @@ def test_stats_exports(as_role, data):
     c = as_role("finance")
     ws = _wb(c.get("/stats/export.xlsx?tab=pivot&axis=year")).active
     rows = [[cell.value for cell in row] for row in ws.iter_rows(min_row=4)]
-    assert rows[-1][0] == "합계" and rows[-1][3] == BIG + 1000 + 500 + 7
+    assert rows[-1][0] == "합계" and rows[-1][1] == BIG + 7        # 기본 = 출원 원장만 (등록 합산 없음)
+    ws = _wb(c.get("/stats/export.xlsx?tab=pivot&axis=year&ledger=REG")).active
+    rows = [[cell.value for cell in row] for row in ws.iter_rows(min_row=4)]
+    assert rows[-1][0] == "합계" and rows[-1][1] == 1000 + 500
     ws = _wb(c.get(f"/stats/export.xlsx?tab=pivot&axis=kind&ledger=REG&year_from={TODAY.year}&year_to={TODAY.year}")).active
     rows = [[cell.value for cell in row] for row in ws.iter_rows(min_row=4)]
     assert rows[0][:2] == ["특허", 1000]
@@ -243,8 +248,9 @@ def test_stats_exports(as_role, data):
 # ───────────────────────── 통계 화면 ─────────────────────────
 def test_stats_pages(as_role, data):
     c = as_role("finance")
-    html = c.get("/stats/?axis=country&ledger=ALL").get_data(as_text=True)
+    html = c.get("/stats/?axis=country&ledger=APP").get_data(as_text=True)
     assert "국가별 비용" in html and f"{BIG:,}" in html and "pivot-data" in html
+    assert 'value="ALL"' not in html and "출원 투자(특허취득·자산)" in html and "등록 지급수수료" in html
     html = c.get("/stats/?axis=year&year_from=2200&year_to=2200").get_data(as_text=True)
     assert "조건에 맞는 원장 행이 없습니다" in html
     html = c.get("/stats/?tab=budget").get_data(as_text=True)

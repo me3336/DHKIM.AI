@@ -193,43 +193,53 @@
   {# ───────── 비용 ───────── #}
   <section x-show="tab === 'cost'" x-cloak role="tabpanel">
     <div class="kpis pd-kpis">
-      <div class="kpi"><div class="kpi-label">출원비용</div><div class="kpi-value">{{ money(costs.app if costs else none) }}<small>원</small></div>
-        <div class="kpi-sub">출원 원장 합계</div></div>
-      <div class="kpi{% if costs and costs.reg_overridden %} kpi-warn{% endif %}"><div class="kpi-label">등록비용</div>
+      <div class="kpi kpi-app"><div class="kpi-label">출원 투자(특허취득·자산)</div><div class="kpi-value">{{ money(costs.app if costs else none) }}<small>원</small></div>
+        <div class="kpi-sub">결제현황(출원 투자-특허취득) 원장 합계{% if costs and costs.estimated %} <span class="tag tag-estimate">원장 기준 임시 계산</span>{% endif %}</div></div>
+      <div class="kpi kpi-reg"><div class="kpi-label">등록 지급수수료(비용)</div>
         <div class="kpi-value">{{ money(costs.reg if costs else none) }}<small>원</small></div>
-        <div class="kpi-sub">{% if costs and costs.reg_overridden %}직접 입력값{% if info.override_note %} — {{ info.override_note }}{% endif %}{% else %}등록 원장 중 현재 상태({{ p.status or '-' }}) 행 합계{% endif %}</div></div>
-      <div class="kpi kpi-info"><div class="kpi-label">합계</div><div class="kpi-value">{{ money((costs.app + costs.reg) if costs else none) }}<small>원</small></div>
-        <div class="kpi-sub">{% if costs and costs.estimated %}<span class="tag tag-estimate">원장 기준 임시 계산</span>{% else %}출원 + 등록{% endif %}</div></div>
+        <div class="kpi-sub">{% if costs and costs.reg_overridden %}직접 입력값{% if info.override_note %} — {{ info.override_note }}{% endif %}{% else %}결제현황(등록 지급수수-특허) 중 현재 상태({{ p.status or '-' }}) 행 합계{% if costs and costs.estimated %} <span class="tag tag-estimate">원장 기준 임시 계산</span>{% endif %}{% endif %}</div></div>
     </div>
-    <div class="card card-flush">
-      <div class="card-head"><h3>원장 내역</h3>
-        <a class="btn btn-sm" href="{{ url_for('ledger.index') }}?no={{ p.no }}&kind={{ p.kind|urlencode }}">{{ icon('receipt') }}비용 원장에서 보기</a></div>
+    {# 출원 투자(자산)와 등록 지급수수료(비용)는 계정이 달라 표·소계를 따로 둔다 (합산 없음). #}
+    <div class="card-head" style="padding:0 0 8px"><span class="sub">출원 투자(자산)와 등록 지급수수료(비용)는 합산하지 않습니다 ·
+      <a href="{{ url_for('ledger.index') }}?no={{ p.no }}&kind={{ p.kind|urlencode }}">{{ icon('receipt') }}비용 원장에서 보기</a></span></div>
+    {% for led, led_title, led_tag in (('APP', '출원 투자(특허취득·자산) 지출 내역', '출원 투자'), ('REG', '등록 지급수수료(비용) 지출 내역', '등록 지급수수료')) %}
+    {% set rows = breakdown|selectattr('ledger', 'equalto', led)|list %}
+    {% set spent = rows|sum(attribute='total') %}
+    {% set counted = rows|selectattr('included')|sum(attribute='total') %}
+    <div class="card card-flush card-{{ 'app' if led == 'APP' else 'reg' }}" style="margin-bottom:16px">
+      <div class="card-head"><h3>{{ led_title }}</h3>
+        <span class="sub">원장 지출 누계 <b>{{ money(spent) }}원</b> ({{ rows|length }}건)
+          {%- if led == 'APP' %} · 비용 집계 반영 <b>{{ money(counted) }}원</b>
+          {%- elif costs and costs.reg_overridden %} · 비용 집계 반영 <b>{{ money(costs.reg) }}원</b> (직접 입력값)
+          {%- else %} · 비용 집계 반영 <b>{{ money(counted) }}원</b>{% if spent != counted %} · 현재 상태와 다른 행 {{ money(spent - counted) }}원 제외{% endif %}{% endif %}</span></div>
       <div class="card-body">
-        {% if breakdown %}
+        {% if rows %}
         <div class="table-wrap">
         <table class="table">
-          <thead><tr><th>원장</th><th>작성일</th><th>내용</th><th>대리인</th><th>상태</th><th class="right">합계</th><th>포함</th><th>사유</th></tr></thead>
+          <thead><tr><th>작성일</th><th>내용</th><th>대리인</th><th>상태</th><th class="right">합계(세액제외)</th><th>입금일</th><th>집계</th><th>사유</th></tr></thead>
           <tbody>
-          {% for r in breakdown %}
+          {% for r in rows %}
             <tr class="{% if not r.included %}pd-excluded{% endif %}">
-              <td><span class="tag{% if r.ledger == 'APP' %} tag-info{% endif %}">{{ '출원' if r.ledger == 'APP' else '등록' }}</span></td>
               <td class="num nowrap">{{ r.written_date|ymd|dash }}</td>
               <td>{{ r.content|dash }}</td>
               <td>{{ r.agent_text|dash }}</td>
               <td>{{ r.status_at|dash }}</td>
               <td class="right">{{ money(r.total) }}</td>
+              <td class="num nowrap">{{ r.paid_date|ymd|dash }}</td>
               <td>{% if r.included %}<span class="text-good">{{ icon('check') }}</span>{% else %}<span class="muted">제외</span>{% endif %}</td>
               <td class="small muted">{{ r.reason or '' }}</td>
             </tr>
           {% endfor %}
           </tbody>
+          <tfoot><tr><td colspan="4">{{ led_tag }} 지출 누계</td><td class="right">{{ money(spent) }}</td><td colspan="3"></td></tr></tfoot>
         </table>
         </div>
         {% else %}
-          {{ empty_state('원장 내역이 없습니다', '이 특허의 (구분, NO)로 기록된 결제 내역이 없습니다.', icon_name='receipt') }}
+          {{ empty_state(led_tag ~ ' 지출 내역이 없습니다', '이 특허의 (구분, NO)로 기록된 ' ~ led_tag ~ ' 결제 내역이 없습니다.', icon_name='receipt') }}
         {% endif %}
       </div>
     </div>
+    {% endfor %}
   </section>
 
   {# ───────── 기한 ───────── #}

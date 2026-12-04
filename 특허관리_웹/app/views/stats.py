@@ -1,7 +1,7 @@
 """비용 통계·예산 화면 (WP8) — 재경 이상.
 
 탭
-- pivot  : 축(연도/월/권리/국가/대리인/사업부/상태) × 원장(출원/등록/전체) 비용 피벗 + 누적 막대 차트
+- pivot  : 축(연도/월/권리/국가/대리인/사업부/상태) × 원장(출원 투자 / 등록 지급수수료 — 합산 없음) 비용 피벗 + 막대 차트
 - budget : 내년 예산(연차료 예측) — forecast_next_year 표 + 국가·사업부·월별 합계
 - agents : 대리인별 빠른 보기
 각 표는 /stats/export.xlsx?tab=... 로 내보낸다 (현재 조건 그대로).
@@ -16,7 +16,7 @@ from flask import Blueprint, render_template, request, send_file, url_for
 
 from app.auth.roles import require_role
 from app.db import get_session
-from app.models import LEDGER_LABELS
+from app.models import LEDGER_ACCOUNT_LABELS, LEDGER_LABELS
 from app.services import forecast, stats
 from app.excel.common import safe_cell as xl_safe
 from app.views.deadlines import XLSX_MIME
@@ -24,7 +24,8 @@ from app.views.deadlines import XLSX_MIME
 bp = Blueprint("stats", __name__, url_prefix="/stats")
 
 TABS = {"pivot": "비용 피벗", "budget": "내년 예산(연차료 예측)", "agents": "대리인별"}
-LEDGER_OPTS = {"ALL": "전체", "APP": "출원", "REG": "등록"}
+# 출원(투자·자산)과 등록(지급수수료·비용)은 계정이 달라 "전체" 합산 선택지를 두지 않는다.
+LEDGER_OPTS = dict(LEDGER_ACCOUNT_LABELS)
 BASIS_OPTS = {"written": "작성일", "paid": "입금일"}
 
 
@@ -40,7 +41,7 @@ def parse_params(args) -> dict[str, Any]:
     axes = [a["key"] for a in stats.pivot_axes()]
     p = {
         "axis": args.get("axis") if args.get("axis") in axes else "year",
-        "ledger": args.get("ledger") if args.get("ledger") in LEDGER_OPTS else "ALL",
+        "ledger": args.get("ledger") if args.get("ledger") in LEDGER_OPTS else "APP",
         "basis": args.get("basis") if args.get("basis") in BASIS_OPTS else "written",
         "year_from": _int(args.get("year_from")),
         "year_to": _int(args.get("year_to")),

@@ -51,12 +51,15 @@
         {% if it.status_counts.get('미정') %}<span class="chip chip-sm chip-empty">미정<b>{{ it.status_counts['미정'] }}</b></span>{% endif %}
       </div>
       {% endif %}
-      {% if can('finance') and it.year_totals %}
+      {% if can('finance') and (it.year_totals.APP or it.year_totals.REG) %}
+      {% for led, led_label in (('APP', '출원 투자'), ('REG', '등록 지급수수료')) %}{% if it.year_totals[led] %}
       <table class="year-totals">
-        {% for y, v in it.year_totals.items() %}{% if loop.index <= 4 %}
+        <caption class="muted small">{{ led_label }}</caption>
+        {% for y, v in it.year_totals[led].items() %}{% if loop.index <= 3 %}
           <tr><td class="muted">{{ y }}년</td><td class="num">{{ money(v) }}원</td></tr>
         {% endif %}{% endfor %}
       </table>
+      {% endif %}{% endfor %}
       {% endif %}
     </div>
   </article>

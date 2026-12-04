@@ -1,7 +1,7 @@
 """비용 원장 화면 (WP4) — 결제현황(출원·등록) 원장 조회·입력·수정·삭제·내보내기.
 
 엔드포인트 (모두 finance+)
-- GET    /ledger/                       화면 (?tab=APP|REG|ALL)
+- GET    /ledger/                       화면 (?tab=APP|REG) — 출원(투자·자산)/등록(지급수수료) 원장은 합산하지 않고 탭으로만 분리
 - GET    /ledger/data                   JSON 행 목록 (필터: ledger, year, agent, kind, unpaid, q)
 - GET    /ledger/entries/<id>           JSON 1건
 - POST   /ledger/entries                추가 (JSON)
@@ -39,7 +39,8 @@ bp = Blueprint("ledger", __name__, url_prefix="/ledger")
 MONEY_FIELDS = ("fee", "vat", "official_fee", "remit_fee", "total")
 DATE_FIELDS = ("written_date", "paid_date", "invoice_date", "receipt_date")
 TEXT_FIELDS = ("agent_text", "status_at", "content", "note", "markers")
-TABS = {"APP": "출원 원장", "REG": "등록 원장", "ALL": "전체"}
+# 출원 원장=투자(특허취득, 자산), 등록 원장=지급수수료(비용). 계정이 달라 "전체" 탭을 두지 않는다.
+TABS = {"APP": "출원 원장 · 투자(특허취득)", "REG": "등록 원장 · 지급수수료"}
 ANNUITY_AGENT = "지로"   # 특허청 직납
 
 # 엑셀 내보내기 열: (키, 헤더, 너비, 금액여부)

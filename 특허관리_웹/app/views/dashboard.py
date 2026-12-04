@@ -1,7 +1,7 @@
 """홈 대시보드 (WP8) — 역할별.
 
 - viewer        : 권리 요약(구분별·상태 분포), 국가×권리 건수표 요약, 최근 등록 10건, 빠른 검색. 금액 없음.
-- finance/admin : KPI(등록 유지·30/90일 납기·납부 확인 필요·올해 지출·내년 예상 연차료), 백업 배너,
+- finance/admin : KPI(등록 유지·30/90일 납기·납부 확인 필요·올해 출원 투자/등록 지급수수료(별도)·내년 예상 연차료), 백업 배너,
                   다가오는 기한 Top 15, 월별 납기 차트, 연도별 비용 추이, (admin) 최근 변경·미해결 점검.
 """
 from __future__ import annotations
@@ -69,15 +69,19 @@ def finance_context(s, today: date, role: str) -> dict[str, Any]:
     fc = forecast.forecast_summary(fc_rows)
 
     y = today.year
-    trend = stats.cost_pivot(s, "year", "ALL", "written", y - TREND_YEARS + 1, y)
-    by_year = {r["key"]: r for r in trend["rows"]}
+    # 출원 투자(자산)와 등록 지급수수료(비용)는 계정이 달라 각각 따로 집계한다 (합계 없음).
+    trend_app = stats.cost_pivot(s, "year", "APP", "written", y - TREND_YEARS + 1, y)
+    trend_reg = stats.cost_pivot(s, "year", "REG", "written", y - TREND_YEARS + 1, y)
+    app_by_year = {r["key"]: r for r in trend_app["rows"]}
+    reg_by_year = {r["key"]: r for r in trend_reg["rows"]}
     years = [str(v) for v in range(y - TREND_YEARS + 1, y + 1)]
     trend_chart = {
         "labels": years,
-        "APP": [by_year.get(k, {}).get("APP", 0) for k in years],
-        "REG": [by_year.get(k, {}).get("REG", 0) for k in years],
+        "APP": [app_by_year.get(k, {}).get("APP", 0) for k in years],
+        "REG": [reg_by_year.get(k, {}).get("REG", 0) for k in years],
     }
-    this_year = by_year.get(str(y), {})
+    this_app = app_by_year.get(str(y), {})
+    this_reg = reg_by_year.get(str(y), {})
     reg_count = int(s.scalar(select(func.count(Patent.id)).where(
         Patent.deleted_at.is_(None), Patent.status == "등록")) or 0)
 
@@ -89,8 +93,10 @@ def finance_context(s, today: date, role: str) -> dict[str, Any]:
             "d90": bands["d90"],
             "within90": bands["overdue"] + bands["d30"] + bands["d90"],
             "suspects": len(suspects),
-            "spend_this_year": int(this_year.get("total", 0)),
-            "spend_this_year_count": int(this_year.get("count", 0)),
+            "spend_app_this_year": int(this_app.get("total", 0)),
+            "spend_app_this_year_count": int(this_app.get("count", 0)),
+            "spend_reg_this_year": int(this_reg.get("total", 0)),
+            "spend_reg_this_year_count": int(this_reg.get("count", 0)),
             "forecast_year": y + 1,
             "forecast_amount": fc["total"]["est_amount"],
             "forecast_count": fc["total"]["count"],

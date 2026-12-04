@@ -113,7 +113,8 @@
   {{ kpi_card('30일 내 납기', kpi.d30 + kpi.overdue, ('기한 경과 ' ~ kpi.overdue ~ '건 포함') if kpi.overdue else 'D-0 ~ D-30', tone='danger' if kpi.overdue else 'warn', href=url_for('deadlines.index', band='d30'), icon_name='clock', unit='건') }}
   {{ kpi_card('90일 내 납기', kpi.within90, '그중 31~90일 ' ~ kpi.d90 ~ '건', tone='info', href=url_for('deadlines.index', band='d90'), icon_name='clock', unit='건') }}
   {{ kpi_card('납부 확인 필요', kpi.suspects, '최근 지난 회차 원장 근거 없음', tone='danger' if kpi.suspects else 'good', href=url_for('deadlines.index', tab='unpaid'), icon_name='receipt', unit='건') }}
-  {{ kpi_card(today.year ~ '년 지출', kpi.spend_this_year|won, '원장 작성일 기준 · ' ~ kpi.spend_this_year_count ~ '행', href=url_for('stats.index', axis='month', year_from=today.year, year_to=today.year), icon_name='chart', unit='원') }}
+  {{ kpi_card(today.year ~ '년 출원 투자(자산)', kpi.spend_app_this_year|won, '특허취득 · 작성일 기준 ' ~ kpi.spend_app_this_year_count ~ '행', href=url_for('stats.index', axis='month', ledger='APP', year_from=today.year, year_to=today.year), icon_name='chart', unit='원', tone='app') }}
+  {{ kpi_card(today.year ~ '년 등록 지급수수료', kpi.spend_reg_this_year|won, '비용 · 작성일 기준 ' ~ kpi.spend_reg_this_year_count ~ '행', href=url_for('stats.index', axis='month', ledger='REG', year_from=today.year, year_to=today.year), icon_name='receipt', unit='원', tone='reg') }}
   <a class="kpi kpi-info" href="{{ url_for('stats.index', tab='budget') }}">
     <div class="kpi-label">{{ icon('receipt') }}{{ kpi.forecast_year }}년 예상 연차료 <span class="est-label">추정</span></div>
     <div class="kpi-value">{{ kpi.forecast_amount|won }}<small>원</small></div>
@@ -150,8 +151,12 @@
     </div>
 
     <div class="card">
-      <div class="card-head"><h3>{{ icon('chart') }} 연도별 비용 추이</h3><span class="sub">최근 {{ trend.labels|length }}년 · 작성일 기준 · 출원/등록 원장</span></div>
-      <div class="card-body"><div class="chart-box"><canvas id="trend-chart"></canvas></div></div>
+      <div class="card-head"><h3>{{ icon('chart') }} 연도별 출원 투자(자산)</h3><span class="sub">최근 {{ trend.labels|length }}년 · 작성일 기준 · 출원 원장</span></div>
+      <div class="card-body"><div class="chart-box short"><canvas id="trend-app-chart"></canvas></div></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>{{ icon('chart') }} 연도별 등록 지급수수료</h3><span class="sub">최근 {{ trend.labels|length }}년 · 작성일 기준 · 등록 원장 · 출원 투자와 합산하지 않음</span></div>
+      <div class="card-body"><div class="chart-box short"><canvas id="trend-reg-chart"></canvas></div></div>
     </div>
   </div>
 

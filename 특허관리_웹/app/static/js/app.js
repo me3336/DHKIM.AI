@@ -145,6 +145,27 @@
       closeUnlock() { this.unlockOpen = false; },
     });
 
+    // 보기 설정: html[data-fs|data-width] 로 CSS 변수를 바꾸고 localStorage 에 기억한다
+    Alpine.data("viewMenu", () => ({
+      open: false, fs: "md", width: "std",
+      init() {
+        try {
+          const v = JSON.parse(localStorage.getItem("pm.view") || "{}");
+          this.fs = v.fs || "md"; this.width = v.width || "std";
+        } catch (_) {}
+      },
+      set(key, val) { this[key] = val; this.apply(); },
+      reset() { this.fs = "md"; this.width = "std"; this.apply(); },
+      apply() {
+        const d = document.documentElement;
+        const fs = this.fs === "md" ? "" : this.fs, w = this.width === "std" ? "" : this.width;
+        fs ? d.dataset.fs = fs : delete d.dataset.fs;
+        w ? d.dataset.width = w : delete d.dataset.width;
+        try { localStorage.setItem("pm.view", JSON.stringify({ fs, width: w })); } catch (_) {}
+        window.dispatchEvent(new Event("resize"));   // Tabulator 등이 폭을 다시 계산하도록
+      },
+    }));
+
     Alpine.data("unlockModal", () => ({
       form: { role: "finance", passcode: "", actor_name: "" },
       error: "",

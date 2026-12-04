@@ -73,7 +73,7 @@ def test_patent_costs(db, data):
     assert c[("특허", 4)].app == 30 and c[("특허", 4)].reg == 80
     assert c[("특허", 2)].reg == 0 and c[("특허", 2)].app == 70
     assert ("특허", 9) not in c and ("특허", 99) not in c
-    assert c[("특허", 1)].total == 450
+    assert not hasattr(c[("특허", 1)], "total")      # 출원·등록 합산 속성 없음
 
 
 def test_costs_for_matches_and_status_change(db, data):
@@ -107,7 +107,7 @@ def test_ledger_totals(db, data):
     t = costs.ledger_totals(db)
     assert t["APP"] == 100 + 50 + 70 + 30 + 5 + 11 + 3
     assert t["REG"] == 200 + 40 + 60 + 15 + 500 + 80 + 300
-    assert t["ALL"] == t["APP"] + t["REG"] and t["counts"] == {"APP": 7, "REG": 7}
+    assert "ALL" not in t and t["counts"] == {"APP": 7, "REG": 7}   # 두 원장은 합산하지 않는다
 
 
 def test_reconcile_table(db, data):
@@ -168,16 +168,23 @@ def test_status_counts(db, data):
 
 
 def test_cost_pivot_year_written_and_paid(db, data):
-    p = stats.cost_pivot(db, "year", "ALL", "written")
+    p = stats.cost_pivot(db, "year", "APP", "written")
     keys = [r["key"] for r in p["rows"]]
     assert keys == sorted(k for k in keys if k != "(미상)") + ["(미상)"]
     y2018 = next(r for r in p["rows"] if r["key"] == "2018")
-    assert y2018 == {"key": "2018", "APP": 100, "REG": 215, "total": 315, "count": 3}
-    assert p["totals"]["total"] == costs.ledger_totals(db)["ALL"]
-    assert [c["key"] for c in p["columns"]] == ["APP", "REG", "total"]
-    assert p["chart"]["labels"] == keys and len(p["chart"]["datasets"]) == 2
+    assert y2018["APP"] == 100 and y2018["REG"] == 0 and y2018["total"] == 100   # 등록 원장은 섞이지 않는다
+    assert p["totals"]["total"] == costs.ledger_totals(db)["APP"]
+    assert [c["key"] for c in p["columns"]] == ["APP"]
+    assert p["chart"]["labels"] == keys and len(p["chart"]["datasets"]) == 1
+    r = stats.cost_pivot(db, "year", "REG", "written")
+    y2018r = next(x for x in r["rows"] if x["key"] == "2018")
+    assert y2018r["REG"] == 215 and y2018r["APP"] == 0 and y2018r["total"] == 215
+    assert r["totals"]["total"] == costs.ledger_totals(db)["REG"]
+    assert [c["key"] for c in r["columns"]] == ["REG"]
+    with pytest.raises(ValueError):
+        stats.cost_pivot(db, "year", "ALL")                    # 출원+등록 합산 조회는 지원하지 않는다
     pp = stats.cost_pivot(db, "year", "APP", "paid")
-    assert [c["key"] for c in pp["columns"]] == ["APP", "total"]
+    assert [c["key"] for c in pp["columns"]] == ["APP"]
     assert next(r for r in pp["rows"] if r["key"] == "2018")["APP"] == 100
     assert next(r for r in pp["rows"] if r["key"] == "(미상)")["count"] == 6
 
@@ -185,7 +192,7 @@ def test_cost_pivot_year_written_and_paid(db, data):
 def test_cost_pivot_year_range_and_axes(db, data):
     p = stats.cost_pivot(db, "year", "REG", "written", year_from=2019, year_to=2021)
     assert [r["key"] for r in p["rows"]] == ["2019", "2020", "2021"]
-    k = stats.cost_pivot(db, "kind", "ALL")
+    k = stats.cost_pivot(db, "kind", "APP")
     assert [r["key"] for r in k["rows"]] == ["특허", "실용신안", "상표"]
     c = stats.cost_pivot(db, "country", "APP")
     ck = {r["key"]: r["APP"] for r in c["rows"]}
@@ -194,7 +201,7 @@ def test_cost_pivot_year_range_and_axes(db, data):
     assert {r["key"]: r["REG"] for r in s["rows"]}["포기"] == 500
     a = stats.cost_pivot(db, "agent", "APP")
     assert {r["key"]: r["APP"] for r in a["rows"]}["가나특허"] == 150   # agent_id 이름 + 공백 정리
-    bu = stats.cost_pivot(db, "business_unit", "ALL")
+    bu = stats.cost_pivot(db, "business_unit", "APP")
     assert {r["key"] for r in bu["rows"]} >= {"반도체", "GE"}
     m = stats.cost_pivot(db, "month", "APP")
     assert m["rows"][0]["key"] == "2015-02"

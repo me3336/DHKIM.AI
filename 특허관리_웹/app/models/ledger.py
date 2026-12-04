@@ -11,6 +11,9 @@ from app.models._common import created_col, updated_col
 
 LEDGERS = ("APP", "REG")  # APP=결제현황(출원…), REG=결제현황(등록…)
 LEDGER_LABELS = {"APP": "출원", "REG": "등록"}
+# 회계 성격 — 출원 원장은 '투자(특허취득, 자산)', 등록 원장은 '지급수수료(비용)'.
+# 두 원장은 계정이 달라 어떤 화면에서도 합산하지 않는다.
+LEDGER_ACCOUNT_LABELS = {"APP": "출원 투자(특허취득·자산)", "REG": "등록 지급수수료(특허·비용)"}
 
 
 class Agent(Base):

@@ -112,7 +112,7 @@
 
       params() {
         const p = new URLSearchParams();
-        if (this.tab !== "ALL") p.set("ledger", this.tab);
+        p.set("ledger", this.tab);   // 출원/등록 원장은 항상 따로 조회 (합산 없음)
         if (this.filters.year) p.set("year", this.filters.year);
         if (this.filters.agent) p.set("agent", this.filters.agent);
         if (this.filters.kind) p.set("kind", this.filters.kind);

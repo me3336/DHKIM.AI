@@ -34,7 +34,7 @@
       data: {
         labels,
         datasets: sets.map((s) => ({ label: s.label, data: s.data, backgroundColor: COLORS[s.key] || "#94a3b8",
-          borderRadius: 3, stack: "cost", maxBarThickness: 46 })),
+          borderRadius: 3, maxBarThickness: 46 })),
       },
       options: {
         indexAxis: d.horizontal ? "y" : "x",
@@ -44,8 +44,8 @@
           tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${won(c.raw)}원` } },
         },
         scales: {
-          x: { stacked: true, grid: { display: !!d.horizontal }, ticks: d.horizontal ? { callback: short } : {} },
-          y: { stacked: true, grid: { display: !d.horizontal }, ticks: d.horizontal ? {} : { callback: short } },
+          x: { grid: { display: !!d.horizontal }, ticks: d.horizontal ? { callback: short } : {} },
+          y: { grid: { display: !d.horizontal }, ticks: d.horizontal ? {} : { callback: short } },
         },
       },
     });

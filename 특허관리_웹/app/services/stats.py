@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from app.models import KINDS, LEDGER_LABELS, Agent, Country, LedgerEntry, Patent
 
 Axis = Literal["year", "country", "kind", "agent", "business_unit", "status", "month"]
-LedgerSel = Literal["ALL", "APP", "REG"]
+LedgerSel = Literal["APP", "REG"]
 YearBasis = Literal["written", "paid"]
 AXES: tuple[str, ...] = ("year", "month", "kind", "country", "agent", "business_unit", "status")
 
@@ -132,35 +132,33 @@ def status_counts(session: Session) -> dict:
     }
 
 
-def cost_pivot(session: Session, axis: Axis, ledger: LedgerSel = "ALL", year_basis: YearBasis = "written",
+def cost_pivot(session: Session, axis: Axis, ledger: LedgerSel = "APP", year_basis: YearBasis = "written",
                year_from: int | None = None, year_to: int | None = None) -> dict:
     """비용 피벗 (원장 행 단위, 삭제 제외).
 
     axis       : 행 축 ('year','month','kind','country','agent','business_unit','status')
                  country/business_unit/status 는 원장 (kind,no) 로 찾은 특허(대표행)의 값, 못 찾으면 '(미연결)'.
                  status 는 특허의 현재 상태. agent 는 원장 대리인(agent.name, 없으면 agent_text).
-    ledger     : 'ALL' | 'APP' | 'REG'
+    ledger     : 'APP'(출원 투자·자산) | 'REG'(등록 지급수수료·비용) — 계정이 달라 합산(ALL)하지 않는다.
     year_basis : 'written'(작성일) | 'paid'(입금일) — 연도/월 축과 year_from/to 필터의 기준일
     year_from/to: 포함 범위. 지정 시 기준일이 없는 행은 제외.
     반환:
       {"axis", "ledger", "year_basis", "year_from", "year_to",
-       "columns": [{"key": "APP", "label": "출원"}, {"key": "REG", "label": "등록"}, {"key": "total", "label": "합계"}],
-                  # ledger='APP'/'REG' 면 해당 원장 + total
+       "columns": [{"key": "APP", "label": "출원"}],   # 선택한 원장 1개만 (합계 열 없음)
        "rows": [{"key": str, "APP": int, "REG": int, "total": int, "count": int}],
+                  # 선택하지 않은 원장 값은 항상 0, total = 선택한 원장의 금액(정렬·비중용)
        "totals": {"APP": int, "REG": int, "total": int, "count": int},
        "total": (totals 와 동일 — 구 계약 별칭),
        "chart": {"labels": [key...], "datasets": [{"key": "APP", "label": "출원", "data": [...]}, ...]}}
     """
     if axis not in AXES:
         raise ValueError(f"알 수 없는 축: {axis}")
-    if ledger not in ("ALL", "APP", "REG"):
+    if ledger not in ("APP", "REG"):
         raise ValueError(f"알 수 없는 원장: {ledger}")
     if year_basis not in ("written", "paid"):
         raise ValueError(f"알 수 없는 연도 기준: {year_basis}")
 
-    q = select(LedgerEntry).where(LedgerEntry.deleted_at.is_(None))
-    if ledger != "ALL":
-        q = q.where(LedgerEntry.ledger == ledger)
+    q = select(LedgerEntry).where(LedgerEntry.deleted_at.is_(None), LedgerEntry.ledger == ledger)
     entries = list(session.scalars(q))
 
     pmap: dict[tuple[str, int], Patent] = {}
@@ -217,8 +215,8 @@ def cost_pivot(session: Session, axis: Axis, ledger: LedgerSel = "ALL", year_bas
 
     rows = [{"key": k, **agg[k]} for k in keys]
     totals = {f: sum(r[f] for r in rows) for f in ("APP", "REG", "total", "count")}
-    led_keys = ["APP", "REG"] if ledger == "ALL" else [ledger]
-    columns = [{"key": k, "label": LEDGER_LABELS[k]} for k in led_keys] + [{"key": "total", "label": "합계"}]
+    led_keys = [ledger]
+    columns = [{"key": k, "label": LEDGER_LABELS[k]} for k in led_keys]
     chart = {
         "labels": keys,
         "datasets": [{"key": k, "label": LEDGER_LABELS[k], "data": [agg[x][k] for x in keys]} for k in led_keys],

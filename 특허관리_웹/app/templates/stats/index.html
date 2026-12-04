@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
 {{ chart_js() }}
 {% endblock %}
-{% block subtitle %}<p class="muted small mb-0">비용은 원장 ‘합계(세액제외)’ 기준입니다. 예산 탭의 금액은 과거 납부액으로 만든 <span class="est-label">추정</span> 값입니다.</p>{% endblock %}
+{% block subtitle %}<p class="muted small mb-0">비용은 원장 ‘합계(세액제외)’ 기준이며, <b>출원 투자(특허취득·자산)</b>와 <b>등록 지급수수료(비용)</b>는 계정이 달라 합산하지 않고 원장별로 따로 봅니다. 예산 탭의 금액은 과거 납부액으로 만든 <span class="est-label">추정</span> 값입니다.</p>{% endblock %}
 {% block actions %}
   <a class="btn" href="{{ export_url }}">{{ icon('download') }}엑셀</a>
   <button type="button" class="btn" onclick="window.print()">{{ icon('printer') }}인쇄</button>
@@ -30,8 +30,7 @@
       <td class="num muted" data-v="{{ r.total }}">{{ '%.1f'|format(r.total * 100 / pv.totals.total) if pv.totals.total else '0.0' }}%</td>
       <td class="bar-cell no-print">
         {%- if maxv %}<div class="bar" style="width: {{ (r.total * 100 / maxv)|round(1) }}%">
-          {%- if 'APP' in r and r.total %}<span class="a" style="width: {{ (r.APP * 100 / r.total)|round(1) }}%"></span>{% endif %}
-          {%- if 'REG' in r and r.total %}<span class="r" style="width: {{ (r.REG * 100 / r.total)|round(1) }}%"></span>{% endif %}
+          <span class="{{ 'a' if pv.ledger == 'APP' else 'r' }}" style="width: 100%"></span>
         </div>{% endif %}
       </td>
     </tr>
@@ -62,7 +61,7 @@
     </select>
   </label>
   {%- endif %}
-  <label>원장
+  <label>계정(원장)
     <select name="ledger">
       {%- for k, v in ledger_opts.items() %}<option value="{{ k }}" {% if p.ledger == k %}selected{% endif %}>{{ v }}</option>{% endfor %}
     </select>
@@ -88,7 +87,7 @@
 {%- if pivot.rows %}
 <div class="card mb-2 no-break">
   <div class="card-head">
-    <h3>{{ icon('chart') }} {{ key_label }}별 비용 — {{ ledger_opts[p.ledger] }} 원장</h3>
+    <h3>{{ icon('chart') }} {{ key_label }}별 비용 — {{ ledger_opts[p.ledger] }}</h3>
     <span class="sub">{{ basis_opts[p.basis] }} 기준 · {{ p.year_from or '처음' }} ~ {{ p.year_to or '끝' }} · 합계 <b>{{ pivot.totals.total|won }}원</b></span>
   </div>
   <div class="card-body"><div class="chart-box{% if tab == 'agents' %} tall{% endif %}"><canvas id="pivot-chart"></canvas></div></div>
@@ -96,7 +95,7 @@
 <div class="card card-flush">
   <div class="table-wrap">{{ pivot_table(pivot, key_label) }}</div>
   <div class="card-foot small muted">
-    <span class="legend-dot" style="background:#60a5fa"></span>출원 <span class="legend-dot" style="background:#34d399; margin-left:8px"></span>등록 ·
+    <span class="legend-dot" style="background:{{ '#60a5fa' if p.ledger == 'APP' else '#34d399' }}"></span>{{ ledger_opts[p.ledger] }} 원장 ·
     (미연결) = 원장 NO·권리로 특허를 찾지 못한 행, (미상) = 값 없음. 머리글을 누르면 정렬합니다.
   </div>
 </div>
