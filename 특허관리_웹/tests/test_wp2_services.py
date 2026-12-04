@@ -240,6 +240,33 @@ def test_forecast_next_year(db, data):
     assert {x["key"] for x in s["by_business_unit"]} >= {"반도체", "GE"}
 
 
+def test_quarterly_budget_separates_ledgers(db):
+    """분기별 예산: 예상(납기)과 실적(REG 작성일)을 분기로 나누고, APP·삭제 행은 제외한다."""
+    def add(**kw):
+        db.add(LedgerEntry(no=999, kind="특허", **kw))
+    add(ledger="REG", written_date=date(2030, 2, 10), content="연차료 납부", total=90)
+    add(ledger="REG", written_date=date(2030, 2, 20), content="등록료", total=500)
+    add(ledger="REG", written_date=date(2030, 8, 5), content="유지료", total=40)
+    add(ledger="APP", written_date=date(2030, 2, 11), content="출원 수수료", total=777)      # 출원 투자: 제외
+    add(ledger="REG", written_date=date(2030, 3, 1), content="연차료", total=999, deleted_at=datetime(2030, 3, 2))
+    add(ledger="REG", written_date=date(2029, 12, 31), content="연차료", total=55)          # 다른 해
+    db.flush()
+    rows = [{"due_date": date(2030, 2, 1), "est_amount": 100},
+            {"due_date": date(2030, 8, 1), "est_amount": None},
+            {"due_date": date(2030, 11, 1), "est_amount": 60}]
+    b = forecast.quarterly_budget(db, 2030, rows, today=date(2030, 8, 15))
+    q = b["quarters"]
+    assert [x["state"] for x in q] == ["past", "past", "current", "future"]
+    assert q[0]["est_amount"] == 100 and q[0]["act_annuity"] == 90 and q[0]["act_other"] == 500
+    assert q[0]["act_total"] == 590 and q[0]["diff"] == 10 and q[0]["rate"] == 90
+    assert q[2]["est_amount"] == 0 and q[2]["unknown_count"] == 1 and q[2]["act_annuity"] == 40
+    assert q[3]["est_amount"] == 60 and q[3]["act_total"] == 0 and q[3]["rate"] == 0
+    t = b["total"]
+    assert t["est_amount"] == 160 and t["act_annuity"] == 130 and t["act_other"] == 500
+    assert t["act_total"] == 630            # 출원 투자 777 은 어디에도 합산되지 않는다
+    assert q[3]["cum_est"] == 160 and q[3]["cum_act"] == 130
+
+
 def test_forecast_default_year(db, data):
     rows = forecast.forecast_next_year(db, today=date(2026, 12, 3))
     assert all(r["due_date"].year == 2027 for r in rows)

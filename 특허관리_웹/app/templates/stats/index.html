@@ -105,7 +105,7 @@
 {%- endif %}
 
 {%- else %}
-{# ─────────────── 내년 예산 ─────────────── #}
+{# ─────────────── 연도별 예산 (분기 예측 + 진행된 비용) ─────────────── #}
 <form class="card filter-bar" method="get" action="{{ url_for('stats.index') }}">
   <input type="hidden" name="tab" value="budget">
   <label>예측 연도<input type="number" name="year" value="{{ budget_year }}" min="2000" max="2100"></label>
@@ -115,12 +115,45 @@
 </form>
 
 <div class="kpis">
-  {{ kpi_card(budget_year ~ '년 예상 연차료', budget.total.est_amount|won, '추정 · 미상 제외 합계', tone='info', icon_name='receipt', unit='원') }}
+  {{ kpi_card(budget_year ~ '년 예상 연차료', budget.total.est_amount|won, '추정 · 미상 제외 합계', tone='reg', icon_name='receipt', unit='원') }}
+  {{ kpi_card(budget_year ~ '년 연차료 실적', quarters.total.act_annuity|won, ('진행률 ' ~ quarters.total.rate ~ '%') if quarters.total.rate is not none else '예상 없음', tone='reg', icon_name='receipt', unit='원') }}
   {{ kpi_card('납기 건수', budget.total.count, '해당 연도 회차 수', icon_name='clock', unit='건') }}
   {{ kpi_card('금액 미상', budget.total.unknown_count, '과거 납부 기록·국가 평균 없음', tone='warn' if budget.total.unknown_count else 'good', icon_name='alert', unit='건') }}
   {%- set peak = budget.by_month|sort(attribute='est_amount', reverse=true)|first %}
   {{ kpi_card('최대 지출 월', (peak.key ~ '월') if peak and peak.est_amount else '–', (peak.est_amount|won ~ '원 (추정)') if peak and peak.est_amount else None, icon_name='chart') }}
 </div>
+
+{#- 분기별 예측 vs 진행된 비용: 등록 지급수수료(REG)만. 출원 투자(APP)와 합산하지 않는다. #}
+<section class="card card-flush card-reg mb-2 no-break" aria-labelledby="qb-title">
+  <div class="card-head"><h3 id="qb-title">{{ budget_year }}년 분기별 예산 — 예측과 진행된 비용 <span class="est-label">예상은 추정</span></h3>
+    <span class="sub">등록 지급수수료(비용) 기준 · 실적은 원장 작성일 기준 · 출원 투자(자산)는 포함하지 않음</span></div>
+  <div class="card-body"><div class="chart-box short"><canvas id="quarter-chart"></canvas></div></div>
+  <div class="table-wrap">
+  <table class="table quarter-table">
+    <thead><tr><th>분기</th><th>기간</th><th class="num">예상 연차료(추정)</th><th class="num">연차료 실적</th>
+      <th class="num">남은 예상</th><th class="num">진행률</th><th class="num">기타 등록 지출</th><th class="num">등록 지출 합계</th></tr></thead>
+    <tbody>
+    {%- for q in quarters.quarters %}
+      <tr class="q-{{ q.state }}">
+        <td><b>{{ q.label }}</b>{% if q.state == 'current' %} <span class="tag tag-info">진행 중</span>{% elif q.state == 'future' %} <span class="tag">예정</span>{% endif %}</td>
+        <td class="muted">{{ q.months }}</td>
+        <td class="num">{{ q.est_amount|won if q.est_amount else '·' }}{% if q.unknown_count %} <span class="text-warn small" title="금액 미상 건수">(미상 {{ q.unknown_count }}건)</span>{% endif %}</td>
+        <td class="num">{{ q.act_annuity|won if q.act_annuity else '·' }}</td>
+        <td class="num{% if q.state == 'past' and q.diff > 0 %} text-warn{% endif %}">{{ q.diff|won if q.est_amount else '·' }}</td>
+        <td class="num">{{ (q.rate ~ '%') if q.rate is not none else '·' }}</td>
+        <td class="num">{{ q.act_other|won if q.act_other else '·' }}</td>
+        <td class="num"><b>{{ q.act_total|won if q.act_total else '·' }}</b></td>
+      </tr>
+    {%- endfor %}
+    </tbody>
+    <tfoot><tr><td colspan="2">{{ budget_year }}년 합계</td><td class="num">{{ quarters.total.est_amount|won }}</td><td class="num">{{ quarters.total.act_annuity|won }}</td>
+      <td class="num">{{ quarters.total.diff|won }}</td><td class="num">{{ (quarters.total.rate ~ '%') if quarters.total.rate is not none else '·' }}</td>
+      <td class="num">{{ quarters.total.act_other|won }}</td><td class="num">{{ quarters.total.act_total|won }}</td></tr></tfoot>
+  </table>
+  </div>
+  <div class="card-foot small muted">진행률 = 연차료 실적 ÷ 예상 연차료. ‘기타 등록 지출’은 연차·유지·갱신이 아닌 등록 원장 지출(등록료 등)이라 예상과 비교하지 않고 따로 표시합니다.</div>
+</section>
+<script type="application/json" id="quarter-data">{{ {'labels': quarters.quarters|map(attribute='label')|list, 'est': quarters.quarters|map(attribute='est_amount')|list, 'act': quarters.quarters|map(attribute='act_annuity')|list, 'other': quarters.quarters|map(attribute='act_other')|list}|tojson }}</script>
 
 {%- if budget_rows %}
 <div class="grid grid-2 mb-2">

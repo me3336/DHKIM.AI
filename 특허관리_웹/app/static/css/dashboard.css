@@ -134,3 +134,8 @@ tr.is-unknown td { background: #fffbeb; }
     -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .no-break { break-inside: avoid; }
 }
+
+/* ───── 분기별 예산(예측 vs 진행된 비용) ───── */
+.quarter-table tr.q-current td { background: var(--cost-reg-bg); }
+.quarter-table tr.q-future td { color: var(--text-2); }
+.quarter-table td.num b { font-weight: 700; }

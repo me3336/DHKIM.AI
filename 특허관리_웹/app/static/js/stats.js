@@ -51,6 +51,32 @@
     });
   }
 
+  // 분기별 예산: 예상 연차료(추정) vs 연차료 실적 vs 기타 등록 지출 (모두 등록 지급수수료, 출원 투자와 합산 안 함)
+  function quarterChart() {
+    const d = readJson("quarter-data");
+    const cv = document.getElementById("quarter-chart");
+    if (!d || !cv || !window.Chart) return;
+    new Chart(cv, {
+      type: "bar",
+      data: {
+        labels: d.labels,
+        datasets: [
+          { label: "예상 연차료(추정)", data: d.est, backgroundColor: "#ebcf9f", borderRadius: 3 },
+          { label: "연차료 실적", data: d.act, backgroundColor: "#8a5200", borderRadius: 3 },
+          { label: "기타 등록 지출", data: d.other, backgroundColor: "#aab4c4", borderRadius: 3 },
+        ],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { position: "top", align: "end", labels: { boxWidth: 12 } },
+          tooltip: { callbacks: { label: (c) => `${c.dataset.label} ${won(c.raw)}원` } },
+        },
+        scales: { x: { grid: { display: false } }, y: { ticks: { callback: short } } },
+      },
+    });
+  }
+
   function budgetChart() {
     const d = readJson("budget-data");
     const cv = document.getElementById("budget-chart");
@@ -110,6 +136,7 @@
   document.addEventListener("DOMContentLoaded", () => {
     pivotChart();
     budgetChart();
+    quarterChart();
     document.querySelectorAll("table[data-sortable]").forEach(sortable);
     const f = document.getElementById("stats-filters");
     if (f) f.addEventListener("change", (e) => { if (e.target.tagName === "SELECT") f.submit(); });

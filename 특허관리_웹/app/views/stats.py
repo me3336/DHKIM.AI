@@ -2,7 +2,7 @@
 
 탭
 - pivot  : 축(연도/월/권리/국가/대리인/사업부/상태) × 원장(출원 투자 / 등록 지급수수료 — 합산 없음) 비용 피벗 + 막대 차트
-- budget : 내년 예산(연차료 예측) — forecast_next_year 표 + 국가·사업부·월별 합계
+- budget : 연도별 예산(연차료 예측) — 분기별 예측 vs 진행된 비용 + forecast_next_year 표 + 국가·사업부·월별 합계
 - agents : 대리인별 빠른 보기
 각 표는 /stats/export.xlsx?tab=... 로 내보낸다 (현재 조건 그대로).
 """
@@ -23,7 +23,7 @@ from app.views.deadlines import XLSX_MIME
 
 bp = Blueprint("stats", __name__, url_prefix="/stats")
 
-TABS = {"pivot": "비용 피벗", "budget": "내년 예산(연차료 예측)", "agents": "대리인별"}
+TABS = {"pivot": "비용 피벗", "budget": "연도별 예산(분기 예측·실적)", "agents": "대리인별"}
 # 출원(투자·자산)과 등록(지급수수료·비용)은 계정이 달라 "전체" 합산 선택지를 두지 않는다.
 LEDGER_OPTS = dict(LEDGER_ACCOUNT_LABELS)
 BASIS_OPTS = {"written": "작성일", "paid": "입금일"}
@@ -64,6 +64,10 @@ def _budget(s, p: dict, today: date) -> tuple[int, list[dict], dict]:
     return year, rows, forecast.forecast_summary(rows)
 
 
+def _quarters(s, year: int, rows: list[dict], today: date) -> dict:
+    return forecast.quarterly_budget(s, year, rows, today)
+
+
 def _query(p: dict, tab: str, **extra) -> dict:
     q = {k: v for k, v in {"tab": tab, "axis": p["axis"], "ledger": p["ledger"], "basis": p["basis"],
                             "year_from": p["year_from"], "year_to": p["year_to"], "year": p["year"]}.items()
@@ -87,7 +91,7 @@ def index():
         ctx["pivot"] = _pivot(s, p, "agent")
     else:
         year, rows, summary = _budget(s, p, today)
-        ctx.update(budget_year=year, budget_rows=rows, budget=summary)
+        ctx.update(budget_year=year, budget_rows=rows, budget=summary, quarters=_quarters(s, year, rows, today))
     axis_labels = {a["key"]: a["label"] for a in stats.pivot_axes()}
     return render_template(
         "stats/index.html", title="비용 통계·예산", tab=tab, tabs=TABS, p=p,
@@ -181,6 +185,15 @@ def export_xlsx():
             end = _write_table(ws2, end, f"{year}년 {name} 합계", lab, [16, 8, 18, 10], data, {3},
                                ["합계", summ["total"]["count"], summ["total"]["est_amount"],
                                 summ["total"]["unknown_count"]])
+        qb = _quarters(s, year, rows, today)
+        ws3 = wb.create_sheet("분기별 예산")
+        qlab = ["분기", "기간", "예상 연차료(추정)", "연차료 실적", "남은 예상", "진행률(%)", "기타 등록 지출", "등록 지출 합계"]
+        qdata = [[q["label"], q["months"], q["est_amount"], q["act_annuity"], q["diff"], q["rate"],
+                  q["act_other"], q["act_total"]] for q in qb["quarters"]]
+        qt = qb["total"]
+        _write_table(ws3, 1, f"{year}년 분기별 예산 — 등록 지급수수료(비용) 기준, 출원 투자는 포함하지 않음 (실적=작성일 기준)",
+                     qlab, [10, 12, 18, 16, 16, 12, 16, 18], qdata, {3, 4, 5, 7, 8},
+                     ["합계", "", qt["est_amount"], qt["act_annuity"], qt["diff"], qt["rate"], qt["act_other"], qt["act_total"]])
         name = f"연차료예측_{year}_{today:%Y%m%d}.xlsx"
     elif tab == "agents":
         pv = _pivot(s, p, "agent")

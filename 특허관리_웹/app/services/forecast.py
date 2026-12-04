@@ -133,3 +133,70 @@ def forecast_summary(rows: list[dict]) -> dict:
         "unknown_count": sum(1 for r in rows if r["est_amount"] is None),
     }
     return {"by_country": by_country, "by_business_unit": by_bu, "by_month": by_month, "total": total}
+
+
+QUARTER_LABELS = ("1분기", "2분기", "3분기", "4분기")
+QUARTER_MONTHS = ("1~3월", "4~6월", "7~9월", "10~12월")
+
+
+def quarterly_budget(session: Session, year: int, rows: list[dict], today: date | None = None) -> dict:
+    """year 의 분기별 '예측 vs 진행된 비용'. 등록 지급수수료(REG)만 다룬다 — 출원 투자(APP)와 합산 금지.
+
+    rows: forecast_next_year(year=year) 결과(연차료 예상). 분기는 납기일(예상) / 원장 작성일(실적) 기준.
+    실적은 REG 원장 합계(세액제외, 작성일 기준)를 연차료(content 에 연차·유지·갱신)와 기타로 나눈다.
+    연차료 실적만 예상 연차료와 비교 가능하므로 달성률(act_annuity / est_amount)은 그것으로 계산한다.
+
+    반환: {"year", "quarters": [{"q": 1..4, "label", "months", "state": "past|current|future",
+            "est_amount", "est_count", "unknown_count",
+            "act_annuity", "act_other", "act_total", "act_count",
+            "diff"  # 예상-연차료 실적 (양수=아직 남은 예상액),
+            "rate"  # 연차료 실적/예상 (%, 예상 0이면 None)}],
+           "total": {같은 키 합계(q/label/months/state 제외), "cum": 분기별 누계는 각 분기의 cum_est/cum_act}}
+    """
+    today = today or date.today()
+    qs = [{
+        "q": i + 1, "label": QUARTER_LABELS[i], "months": QUARTER_MONTHS[i],
+        "est_amount": 0, "est_count": 0, "unknown_count": 0,
+        "act_annuity": 0, "act_other": 0, "act_count": 0,
+    } for i in range(4)]
+    for r in rows:
+        if r["due_date"].year != year:
+            continue
+        q = qs[(r["due_date"].month - 1) // 3]
+        q["est_count"] += 1
+        if r["est_amount"] is None:
+            q["unknown_count"] += 1
+        else:
+            q["est_amount"] += int(r["est_amount"])
+    ledger = session.scalars(
+        select(LedgerEntry).where(
+            LedgerEntry.ledger == "REG", LedgerEntry.deleted_at.is_(None),
+            LedgerEntry.total.is_not(None), LedgerEntry.written_date.is_not(None),
+        )
+    )
+    for e in ledger:
+        if e.written_date.year != year:
+            continue
+        q = qs[(e.written_date.month - 1) // 3]
+        q["act_count"] += 1
+        q["act_annuity" if _is_annuity(e.content) else "act_other"] += int(e.total)
+
+    cur_q = (today.month - 1) // 3 + 1
+    cum_est = cum_act = 0
+    for q in qs:
+        q["act_total"] = q["act_annuity"] + q["act_other"]
+        q["diff"] = q["est_amount"] - q["act_annuity"]
+        q["rate"] = round(q["act_annuity"] / q["est_amount"] * 100) if q["est_amount"] else None
+        if year < today.year or (year == today.year and q["q"] < cur_q):
+            q["state"] = "past"
+        elif year == today.year and q["q"] == cur_q:
+            q["state"] = "current"
+        else:
+            q["state"] = "future"
+        cum_est += q["est_amount"]
+        cum_act += q["act_annuity"]
+        q["cum_est"], q["cum_act"] = cum_est, cum_act
+    total = {k: sum(q[k] for q in qs) for k in
+             ("est_amount", "est_count", "unknown_count", "act_annuity", "act_other", "act_total", "act_count", "diff")}
+    total["rate"] = round(total["act_annuity"] / total["est_amount"] * 100) if total["est_amount"] else None
+    return {"year": year, "quarters": qs, "total": total}

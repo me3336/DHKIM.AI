@@ -241,6 +241,7 @@ def test_stats_exports(as_role, data):
     assert rows[0][:2] == ["특허", 1000]
     wb = _wb(c.get("/stats/export.xlsx?tab=budget"))
     assert wb.sheetnames[1] == "합계"
+    assert wb.sheetnames[2] == "분기별 예산"
     wb = _wb(c.get("/stats/export.xlsx?tab=agents"))
     assert wb.active.title == "대리인별"
 
@@ -255,6 +256,7 @@ def test_stats_pages(as_role, data):
     assert "조건에 맞는 원장 행이 없습니다" in html
     html = c.get("/stats/?tab=budget").get_data(as_text=True)
     assert f"{TODAY.year + 1}년 예상 연차료" in html and "추정" in html
+    assert f"{TODAY.year + 1}년 분기별 예산" in html and "quarter-chart" in html and "출원 투자(자산)는 포함하지 않음" in html
     html = c.get("/stats/?tab=agents").get_data(as_text=True)
     assert "대리인별 비용" in html
     # 잘못된 축/값은 기본값으로
