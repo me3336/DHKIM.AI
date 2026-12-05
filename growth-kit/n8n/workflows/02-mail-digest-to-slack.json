@@ -1,0 +1,126 @@
+{
+  "name": "02 아침 메일 다이제스트 → 슬랙",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "b2a1f0a2-2222-4b02-9b02-000000000001",
+      "name": "평일 09:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "notes": "워크플로 설정의 시간대를 Asia/Seoul 로 두세요."
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "getAll",
+        "returnAll": false,
+        "limit": 20,
+        "simple": true,
+        "filters": {
+          "q": "is:unread newer_than:1d -category:promotions -category:social"
+        },
+        "options": {}
+      },
+      "id": "b2a1f0a2-2222-4b02-9b02-000000000002",
+      "name": "지난 24시간 메일",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        220,
+        0
+      ],
+      "notes": "처음에는 limit 20으로 작게. 읽음 표시는 하지 않습니다(operation getAll)."
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst rows = items.map(i => {\n  const d = i.json;\n  const from = (d.from && (d.from.value && d.from.value[0] ? d.from.value[0].address : d.from.text)) || '';\n  const subject = d.subject || '(제목 없음)';\n  const snip = (d.snippet || '').replace(/\\s+/g, ' ').slice(0, 90);\n  return '• ' + subject + '\\n  ' + from + ' — ' + snip;\n});\nconst today = new Date().toISOString().slice(0, 10);\nconst text = '*📬 미답변 메일 다이제스트 ' + today + '*\\n' + (rows.length ? rows.join('\\n') : '• 없음') + '\\n\\n_확인 후 직접 답장하세요. 이 봇은 읽기만 합니다._';\nreturn [{ json: { text, count: rows.length } }];"
+      },
+      "id": "b2a1f0a2-2222-4b02-9b02-000000000003",
+      "name": "요약 만들기",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "<SLACK_CHANNEL_ID>",
+          "mode": "id"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {}
+      },
+      "id": "b2a1f0a2-2222-4b02-9b02-000000000004",
+      "name": "슬랙으로 보내기",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        660,
+        0
+      ],
+      "notes": "<SLACK_CHANNEL_ID> 를 내 DM 또는 전용 채널 ID로 바꾸세요. 처음에는 DM으로."
+    }
+  ],
+  "connections": {
+    "평일 09:00": {
+      "main": [
+        [
+          {
+            "node": "지난 24시간 메일",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "지난 24시간 메일": {
+      "main": [
+        [
+          {
+            "node": "요약 만들기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "요약 만들기": {
+      "main": [
+        [
+          {
+            "node": "슬랙으로 보내기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Seoul"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

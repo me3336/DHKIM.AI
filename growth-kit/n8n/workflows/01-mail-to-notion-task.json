@@ -1,0 +1,148 @@
+{
+  "name": "01 메일 → 노션 할 일",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "q": "is:unread newer_than:2d"
+        },
+        "options": {}
+      },
+      "id": "b1a1f0a2-1111-4a01-9a01-000000000001",
+      "name": "Gmail Trigger",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "notes": "새 메일을 폴링합니다. 처음에는 읽기만 하도록 is:unread 로 제한하세요."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.subject }}",
+              "rightValue": "요청|마감|회신|확인|검토",
+              "operator": {
+                "type": "string",
+                "operation": "regex",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b1a1f0a2-1111-4a01-9a01-000000000002",
+      "name": "내가 반응할 메일만",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        0
+      ],
+      "notes": "정규식을 내 업무 언어로 바꾸세요. 예: 요청|마감|회신|확인|검토|승인"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.notion.com/v1/pages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Notion-Version",
+              "value": "2022-06-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  parent: { database_id: '<NOTION_DATABASE_ID>' },\n  properties: {\n    'Name': { title: [ { text: { content: ($json.subject || '(제목 없음)').slice(0, 200) } } ] },\n    'From': { rich_text: [ { text: { content: ($json.from || '').slice(0, 200) } } ] },\n    'Date': { date: { start: new Date($json.date || Date.now()).toISOString() } }\n  }\n}) }}",
+        "options": {}
+      },
+      "id": "b1a1f0a2-1111-4a01-9a01-000000000003",
+      "name": "노션에 할 일 추가",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "notes": "자격증명: HTTP Header Auth (Name=Authorization, Value=Bearer <토큰>). <NOTION_DATABASE_ID> 와 속성 이름을 내 DB에 맞게 바꾸세요."
+    },
+    {
+      "parameters": {},
+      "id": "b1a1f0a2-1111-4a01-9a01-000000000004",
+      "name": "완료",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        660,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "내가 반응할 메일만",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "내가 반응할 메일만": {
+      "main": [
+        [
+          {
+            "node": "노션에 할 일 추가",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "노션에 할 일 추가": {
+      "main": [
+        [
+          {
+            "node": "완료",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
