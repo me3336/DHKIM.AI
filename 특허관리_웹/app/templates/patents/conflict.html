@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="{{ url_for('patents.index') }}">특허 목록</a> › <a href="{{ url_for('patents.detail', pid=p.id) }}">{{ p.label }}</a> › 수정 충돌</div>
+{% endblock %}
+
+{% block content %}
+<div class="banner banner-warn">{{ icon('alert') }} <b>다른 사용자가 먼저 수정했습니다.</b>
+  &nbsp;내 변경은 저장되지 않았습니다. 아래 차이를 확인한 뒤 최신 내용으로 다시 편집하세요.</div>
+
+<div class="card mt-2">
+  <div class="card-head"><h3>{{ p.label }} · {{ p.title or '' }}</h3><span class="sub">현재 버전 v{{ p.version }} · {{ p.updated_at|ymdhm }} 수정</span></div>
+  <div class="card-body">
+    {% if rows %}
+    <table class="table">
+      <thead><tr><th>항목</th><th>내가 입력한 값 (저장 안 됨)</th><th>현재 저장된 값</th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr><th>{{ r.label }}</th>
+            <td>{% if r.mine %}<span class="diff-old">{{ r.mine }}</span>{% else %}<span class="muted">(빈 값)</span>{% endif %}</td>
+            <td>{% if r.current %}<span class="diff-new">{{ r.current }}</span>{% else %}<span class="muted">(빈 값)</span>{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+      <p class="muted">입력한 값과 현재 저장된 값이 같습니다. 다시 열어 저장하면 됩니다.</p>
+    {% endif %}
+
+    {% if recent %}
+    <h4 class="mt-2">최근 변경 기록</h4>
+    <table class="table">
+      <thead><tr><th>일시</th><th>항목</th><th>이전</th><th>이후</th><th>작성자</th></tr></thead>
+      <tbody>
+      {% for a in recent %}
+        <tr><td class="num nowrap">{{ a.ts|ymdhm }}</td><td>{{ field_labels.get(a.field or '', a.field or a.action) }}</td>
+          <td>{% if a.old and (can('finance') or not a.field or not a.field.endswith(('_cost', '_override', 'override_note'))) %}<span class="diff-old">{{ a.old|truncate(60) }}</span>{% endif %}</td>
+          <td>{% if a.new and (can('finance') or not a.field or not a.field.endswith(('_cost', '_override', 'override_note'))) %}<span class="diff-new">{{ a.new|truncate(60) }}</span>{% endif %}</td>
+          <td class="small muted">{{ a.actor_name or '' }} {{ a.hostname or a.client_ip or '' }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  </div>
+  <div class="card-foot row-gap">
+    <a class="btn btn-primary" href="{{ url_for('patents.edit', pid=p.id) }}">{{ icon('edit') }}최신 내용으로 다시 편집</a>
+    <a class="btn" href="{{ url_for('patents.detail', pid=p.id) }}">상세 보기</a>
+  </div>
+</div>
+{% endblock %}

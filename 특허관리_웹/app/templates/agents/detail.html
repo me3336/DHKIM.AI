@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% from "components/macros.html" import status_chip, money, empty_state %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/ledger.css') }}">{% endblock %}
+{% block breadcrumb %}<div class="breadcrumb"><a href="{{ url_for('agents.index') }}">대리인</a> ›</div>{% endblock %}
+{% block subtitle %}{% if agent.aliases %}<p>별칭: {% for al in agent.aliases %}<span class="tag">{{ al }}</span> {% endfor %}</p>{% endif %}{% endblock %}
+{% block actions %}
+  {% if can('finance') %}<a class="btn" href="{{ url_for('ledger.index', tab='APP', agent=agent.name) }}">{{ icon('receipt') }}원장 보기</a>{% endif %}
+  {% if can('admin') %}
+    <a class="btn" href="{{ url_for('agents.edit', agent_id=agent.id) }}">{{ icon('edit') }}수정</a>
+    <form method="post" action="{{ url_for('agents.delete', agent_id=agent.id) }}" class="inline"
+          onsubmit="return confirm({{ ('대리인 \'' ~ agent.name ~ '\' 을(를) 삭제할까요?\n연결된 특허·원장의 대리인 문자열은 그대로 남습니다.')|tojson|forceescape }});">{{ csrf_field() }}
+      <button class="btn btn-danger" type="submit">{{ icon('trash') }}삭제</button>
+    </form>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="grid grid-2">
+  <section class="card">
+    <div class="card-head"><h2>연락처</h2></div>
+    <div class="card-body">
+      <dl class="dl">
+        <dt>전화</dt><dd>{{ agent.phone|dash }}</dd>
+        <dt>FAX</dt><dd>{{ agent.fax|dash }}</dd>
+        <dt>홈페이지</dt><dd>{% if agent.homepage %}<a href="{{ agent.homepage if '://' in agent.homepage else 'http://' ~ agent.homepage }}" target="_blank" rel="noopener">{{ agent.homepage }}</a>{% else %}–{% endif %}</dd>
+        <dt>주소</dt><dd>{{ agent.address|dash }}</dd>
+        <dt>비고</dt><dd>{{ agent.note|dash }}</dd>
+        {% if can('finance') %}
+          <dt>담당자</dt><dd>{{ agent.contact_name|dash }} {{ agent.contact_title or '' }}{% if agent.contact_dept %} · {{ agent.contact_dept }}{% endif %}</dd>
+          <dt>직통</dt><dd>{{ agent.direct_phone|dash }}</dd>
+          <dt>휴대폰</dt><dd>{{ agent.mobile|dash }}</dd>
+          <dt>이메일</dt><dd>{% if agent.email %}<a href="mailto:{{ agent.email }}">{{ agent.email }}</a>{% else %}–{% endif %}</dd>
+        {% else %}
+          <dt>담당자</dt><dd class="muted">재경·관리자 권한에서 보입니다.</dd>
+        {% endif %}
+      </dl>
+    </div>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>상태별 건수</h2><span class="sub">총 {{ status_counts.values()|sum }}건</span></div>
+    <div class="card-body">
+      <div class="status-counts">
+        {% for st in statuses if status_counts.get(st) %}
+          <a href="{{ url_for('patents.index', agent=agent.name, status=st) }}" class="chip st-{{ st }}">{{ st }}<b>{{ status_counts[st] }}</b></a>
+        {% endfor %}
+        {% if status_counts.get('미정') %}<span class="chip chip-empty">미정<b>{{ status_counts['미정'] }}</b></span>{% endif %}
+        {% if not status_counts %}<span class="muted">담당 특허가 없습니다.</span>{% endif %}
+      </div>
+      {% if can('finance') %}
+      {% for led, led_label in (('APP', '출원 투자(특허취득·자산)'), ('REG', '등록 지급수수료(비용)')) %}
+      <h3 style="margin-top:16px">연도별 {{ led_label }} <span class="muted small">(세액제외 · 출원/등록은 합산하지 않음)</span></h3>
+      {% if year_totals[led] %}
+      <table class="table compact">
+        <thead><tr><th>연도</th><th class="num">합계(원)</th></tr></thead>
+        <tbody>{% for y, v in year_totals[led].items() %}<tr><td>{{ y }}</td><td class="num">{{ money(v) }}</td></tr>{% endfor %}</tbody>
+        <tfoot><tr><td>{{ led_label }} 합계</td><td class="num">{{ money(year_totals[led].values()|sum) }}</td></tr></tfoot>
+      </table>
+      {% else %}<p class="muted">원장 기록이 없습니다.</p>{% endif %}
+      {% endfor %}
+      {% endif %}
+    </div>
+  </section>
+</div>
+
+<section class="card">
+  <div class="card-head"><h2>담당 특허</h2><span class="sub">{{ patents|length }}건</span></div>
+  <div class="card-body table-wrap">
+    {% if patents %}
+    <table class="table compact">
+      <thead><tr><th>구분</th><th class="num">NO</th><th>상태</th><th>국가</th><th>출원일</th><th>명칭</th></tr></thead>
+      <tbody>
+      {% for p in patents %}
+        <tr><td>{{ p.kind }}</td><td class="num">{{ p.no }}</td><td>{{ status_chip(p.status, small=true) }}</td>
+          <td>{{ p.country or '' }}</td><td>{{ p.filed_date|ymd }}</td><td>{{ p.title or '' }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}{{ empty_state('담당 특허가 없습니다') }}{% endif %}
+  </div>
+</section>
+{% endblock %}

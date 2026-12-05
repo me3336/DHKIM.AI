@@ -1,0 +1,21 @@
+{#- 발명자·포상 화면 공용 매크로 -#}
+{%- macro role_badge(role) -%}
+{%- if role == 'REAL' -%}<span class="tag tag-real" title="실발명자 ('(실)' 표기)">실</span>
+{%- else -%}<span class="tag" title="명목 발명자">명목</span>{%- endif -%}
+{%- endmacro -%}
+
+{%- macro reward_status(st) -%}
+<span class="tag pp-rs pp-rs-{{ {'무': 'none', '지급': 'paid', '미정': 'pending', '거절': 'rejected'}.get(st, 'none') }}">{{ st }}</span>
+{%- endmacro -%}
+
+{%- macro people_tabs(active) -%}
+<nav class="tabs">
+  <a class="tab{% if active == 'people' %} active{% endif %}" href="{{ url_for('people.index') }}">사람 목록</a>
+  {%- if can('finance') %}
+  <a class="tab{% if active == 'rewards' %} active{% endif %}" href="{{ url_for('people.rewards') }}">포상 원장</a>
+  {%- endif %}
+  {%- if can('admin') %}
+  <a class="tab{% if active == 'merge' %} active{% endif %}" href="{{ url_for('people.merge_form') }}">병합</a>
+  {%- endif %}
+</nav>
+{%- endmacro -%}

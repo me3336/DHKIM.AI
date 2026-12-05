@@ -1,0 +1,22 @@
+# 특허관리 웹 설정 예시
+# 이 파일을 instance/config.toml 로 복사한 뒤 필요한 값만 수정하세요.
+# (instance/ 폴더는 git 에 올라가지 않습니다)
+
+host = "0.0.0.0"
+port = 8573
+
+# 데이터 폴더 (patent.db, attachments/, exports/, backups/) — 상대경로는 patent_web 기준
+data_dir = "data"
+
+# 추가 백업 경로 (UNC 가능, 예: "\\fileserver\share\patent_backup"). 비우면 data/backups 만 사용
+backup_dir = ""
+
+# 자동 백업 시각 (HH:MM, 24시간)
+backup_times = ["12:30", "18:30"]
+
+# 보존 개수: 일일 백업 / 월말 백업
+retention_daily = 30
+retention_monthly = 12
+
+# 권한 상승 후 유휴 시간(분) — 지나면 자동으로 조회 권한으로 돌아갑니다
+session_idle_minutes = 30

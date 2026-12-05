@@ -1,0 +1,26 @@
+{#- 권한 비밀번호 -#}
+{%- from "components/icons.html" import icon -%}
+<div class="grid grid-2">
+  {%- for r in ('finance', 'admin') %}
+  <div class="card">
+    <div class="card-head">
+      <h2>{{ icon('shield') }} {{ role_labels[r] }} 암호</h2>
+      {% if passcodes[r] %}<span class="tag tag-real">설정됨</span>{% else %}<span class="tag tag-danger">미설정</span>{% endif %}
+    </div>
+    <form class="card-body" method="post" action="{{ url_for('admin.passcode') }}">{{ csrf_field() }}
+      <input type="hidden" name="role" value="{{ r }}">
+      <label class="field"><span>새 암호 <em class="muted">(4자 이상)</em></span>
+        <input type="password" name="passcode" minlength="4" autocomplete="new-password" required></label>
+      <label class="field"><span>새 암호 확인</span>
+        <input type="password" name="confirm" minlength="4" autocomplete="new-password" required></label>
+      <button class="btn btn-primary" type="submit">{{ icon('check') }}{{ '변경' if passcodes[r] else '설정' }}</button>
+      <p class="help">
+        {%- if r == 'finance' %}재경 권한: 기한·비용·원장·통계·대사·포상 금액·대리인 개인연락처·첨부 열람과 원장·포상 편집.
+        {%- else %}관리자 권한: 모든 화면 + 특허 편집, 가져오기/내보내기, 데이터 점검, 설정, 백업·복원, 전체 이력.{% endif %}
+      </p>
+    </form>
+  </div>
+  {%- endfor %}
+</div>
+<p class="footnote">서버에서 직접 설정: <code>.venv\Scripts\python.exe manage.py set-passcode admin</code>
+  · 같은 PC(IP)에서 5회 틀리면 10분간 잠깁니다. 암호는 scrypt 해시로만 저장됩니다.</p>

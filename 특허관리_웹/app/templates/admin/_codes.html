@@ -1,0 +1,61 @@
+{#- 코드 관리: 상태(색), 사업부, 국가 -#}
+{%- from "components/icons.html" import icon -%}
+{%- from "components/macros.html" import status_chip -%}
+
+<div class="card" id="status">
+  <div class="card-head"><h2>상태 코드 · 칩 색상</h2><span class="sub">이름 변경은 기존 데이터와 어긋나므로 지원하지 않습니다</span></div>
+  <form class="card-body" method="post" action="{{ url_for('admin.codes_status') }}">{{ csrf_field() }}
+    <div class="table-wrap">
+      <table class="table compact">
+        <thead><tr><th>미리보기</th><th>상태</th><th>색상</th><th class="num">정렬</th><th class="num">사용 건수</th></tr></thead>
+        <tbody>
+        {% for c in code_status %}
+          <tr x-data="{ color: '{{ c.color }}' }">
+            <td><span class="chip" :style="'--chip:' + color">{{ c.name }}</span></td>
+            <td>{{ c.name }}</td>
+            <td><div class="row-gap">
+              <input type="color" name="color__{{ c.name }}" x-model="color" value="{{ c.color }}" style="width:44px;padding:2px">
+              <code class="small" x-text="color">{{ c.color }}</code></div></td>
+            <td class="num"><input type="number" name="sort__{{ c.name }}" value="{{ c.sort }}" style="width:70px"></td>
+            <td class="num">{{ used_status.get(c.name, 0) }}</td>
+          </tr>
+        {% endfor %}
+          <tr x-data="{ color: '#6b7280' }">
+            <td><span class="chip" :style="'--chip:' + color">새 상태</span></td>
+            <td><input type="text" name="new_name" maxlength="20" placeholder="추가할 상태명"></td>
+            <td><input type="color" name="new_color" x-model="color" value="#6b7280" style="width:44px;padding:2px"></td>
+            <td></td><td></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <button class="btn btn-primary mt-1" type="submit">{{ icon('check') }}상태 코드 저장</button>
+  </form>
+</div>
+
+<div class="grid grid-2">
+  {%- for anchor, title, rows, keyattr, used, endpoint in [
+        ('bu', '사업부', code_bu, 'name', used_bu, 'admin.codes_business_unit'),
+        ('country', '국가', code_country, 'code', used_country, 'admin.codes_country')] %}
+  <div class="card" id="{{ anchor }}">
+    <div class="card-head"><h2>{{ title }}</h2><span class="sub">사용 중인 코드는 삭제할 수 없습니다</span></div>
+    <form class="card-body" method="post" action="{{ url_for(endpoint) }}">{{ csrf_field() }}
+      <table class="table compact">
+        <thead><tr><th>{{ title }}</th><th class="num">정렬</th><th class="num">사용</th><th class="center">삭제</th></tr></thead>
+        <tbody>
+        {% for c in rows %}{% set key = c[keyattr] %}
+          <tr>
+            <td>{{ key }}</td>
+            <td class="num"><input type="number" name="sort__{{ key }}" value="{{ c.sort }}" style="width:70px"></td>
+            <td class="num">{{ used.get(key, 0) }}</td>
+            <td class="center">{% if not used.get(key) %}<input type="checkbox" name="delete__{{ key }}" value="1">{% else %}<span class="muted">–</span>{% endif %}</td>
+          </tr>
+        {% endfor %}
+          <tr><td colspan="4"><input type="text" name="new_name" maxlength="40" placeholder="새 {{ title }} 추가"></td></tr>
+        </tbody>
+      </table>
+      <button class="btn btn-primary mt-1" type="submit">{{ icon('check') }}{{ title }} 저장</button>
+    </form>
+  </div>
+  {%- endfor %}
+</div>

@@ -1,0 +1,43 @@
+{#- 첨부 목록 (상세 '첨부' 탭, 업로드 후 HTMX 로 교체). attachUploader 범위 안에서 렌더링된다. -#}
+{%- from "components/icons.html" import icon -%}
+{%- from "components/macros.html" import empty_state -%}
+<div class="card card-flush" id="attach-list">
+  <div class="card-body">
+  {% if attachments %}
+    <table class="table pd-attach">
+      <thead><tr><th>분류</th><th>파일</th><th class="right">크기</th><th>올린 날</th><th></th></tr></thead>
+      <tbody>
+      {% for a in attachments %}
+        {% set ext = a.stored_path.rsplit('.', 1)[-1]|lower %}
+        {% set url = url_for('patents.attachment_file', pid=p.id, aid=a.id) %}
+        {% set pv = 'pdf' if ext == 'pdf' else ('image' if ext in ('jpg', 'jpeg', 'png') else '') %}
+        <tr>
+          <td><span class="tag{% if a.category == '등록증' %} tag-real{% elif a.category == '명세서' %} tag-info{% endif %}">{{ a.category }}</span></td>
+          <td class="pd-attach-name">
+            <span class="pd-ext pd-ext-{{ ext }}">{{ ext|upper }}</span>
+            {% if pv %}
+              <a href="{{ url }}" @click.prevent="show('{{ url }}', {{ a.orig_name|tojson|forceescape }}, '{{ pv }}')">{{ a.orig_name }}</a>
+            {% else %}
+              <a href="{{ url }}?download=1">{{ a.orig_name }}</a>
+            {% endif %}
+          </td>
+          <td class="right num nowrap">{{ ((a.size or 0) / 1024)|round(0)|int|won }} KB</td>
+          <td class="small muted nowrap">{{ a.uploaded_at|ymdhm }}{% if a.uploader %} · {{ a.uploader }}{% endif %}</td>
+          <td class="nowrap right">
+            <a class="icon-btn" href="{{ url }}?download=1" title="내려받기" aria-label="{{ a.orig_name }} 내려받기">{{ icon('download') }}</a>
+            {% if can('admin') %}
+            <form method="post" action="{{ url_for('patents.attachment_delete', pid=p.id, aid=a.id) }}" class="inline"
+                  onsubmit="return confirm({{ ('\'' ~ a.orig_name ~ '\' 을(를) 삭제할까요? 되돌릴 수 없습니다.')|tojson|forceescape }})">{{ csrf_field() }}
+              <button class="icon-btn text-danger" type="submit" title="삭제" aria-label="{{ a.orig_name }} 삭제">{{ icon('trash') }}</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    {{ empty_state('첨부파일이 없습니다', '등록증·명세서 등을 위 영역에 끌어다 놓으세요.', icon_name='file') }}
+  {% endif %}
+  </div>
+</div>

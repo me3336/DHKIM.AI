@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "components/macros.html" import empty_state %}
+{% from "people/_macros.html" import people_tabs with context %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/people.css') }}">{% endblock %}
+{% block subtitle %}<p class="muted small mb-0">같은 사람이 여러 이름(오타·공백)으로 생성된 경우 하나로 합칩니다. 특허 연결과 포상이 남길 사람에게 옮겨지고, 나머지 사람은 삭제됩니다.</p>{% endblock %}
+{% block content %}
+{{ people_tabs('merge') }}
+
+<form class="card" method="get" action="{{ url_for('people.merge_form') }}">
+  <div class="card-body">
+    <label class="field"><span>병합할 사람 (2명 이상, Ctrl/Shift 로 여러 명 선택)</span>
+      <select name="ids" multiple size="10" id="pp-merge-ids">
+        {%- for p in persons %}<option value="{{ p.id }}" {% if p.id in ids %}selected{% endif %}>{{ p.name }} #{{ p.id }}{% if p.dept %} · {{ p.dept }}{% endif %}{% if not p.active %} (비활성){% endif %}</option>{% endfor %}
+      </select>
+    </label>
+    <div class="toolbar mb-0"><span class="grow"></span><button class="btn" type="submit">미리보기</button></div>
+  </div>
+</form>
+
+{%- if preview %}
+<form class="card card-flush" method="post" action="{{ url_for('people.merge_do') }}" style="margin-top:18px"
+      onsubmit="return confirm('선택한 사람을 병합합니다. 되돌릴 수 없습니다(변경 이력에는 남습니다). 진행할까요?')">{{ csrf_field() }}
+  <div class="card-head"><h3 class="mb-0">미리보기 — 남길 사람을 고르세요</h3></div>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>남김</th><th>이름</th><th>부서</th><th>비고</th><th class="right">특허</th><th class="right">남길 사람과 겹침</th><th class="right">개인 포상</th></tr></thead>
+    <tbody>
+    {%- for r in preview.rows %}
+      <tr class="{% if r.keep %}pp-keep{% endif %}">
+        <td class="center"><input type="radio" name="keep" value="{{ r.id }}" {% if r.keep %}checked{% endif %} onchange="this.form.querySelectorAll('[name=merge_ids]').forEach(function(i){i.disabled = (i.value === this.value)}, this)"></td>
+        <td><a href="{{ url_for('people.detail', person_id=r.id) }}">{{ r.name }}</a> <small class="muted">#{{ r.id }}</small>
+          <input type="hidden" name="merge_ids" value="{{ r.id }}" {% if r.keep %}disabled{% endif %}></td>
+        <td>{{ r.dept|dash }}</td>
+        <td class="small">{{ r.note|dash }}</td>
+        <td class="right num">{{ r.patent_count }}</td>
+        <td class="right num">{% if r.keep %}<span class="muted">–</span>{% else %}{{ r.overlap }}{% endif %}</td>
+        <td class="right num">{{ r.reward_count }}</td>
+      </tr>
+    {%- endfor %}
+    </tbody>
+  </table>
+  </div>
+  <div class="card-foot toolbar mb-0">
+    <span class="muted small">병합 후 특허 {{ preview.result_patent_count }}건. 같은 특허에 둘 다 있으면 하나로 합치고, 한 쪽이라도 '실'이면 실발명자로 둡니다.</span>
+    <span class="grow"></span>
+    <a class="btn" href="{{ url_for('people.index') }}">취소</a>
+    <button class="btn btn-danger" type="submit">병합 실행</button>
+  </div>
+</form>
+{%- elif ids|length == 1 %}
+<p class="help">한 명 더 선택하세요.</p>
+{%- endif %}
+{% endblock %}

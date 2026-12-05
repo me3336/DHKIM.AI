@@ -1,0 +1,68 @@
+{#- 연차료 규칙 · 존속기간 규칙 -#}
+{%- from "components/icons.html" import icon -%}
+{%- set bases = [('REG', '등록일'), ('FILE', '출원일')] -%}
+{%- set rule_types = [('YEARLY', '매년'), ('US_MAINT', '미국 유지료'), ('TM_RENEW', '상표 갱신'), ('NONE', '해당없음')] -%}
+
+<datalist id="dl-country">{% for c in country_list %}<option value="{{ c }}">{% endfor %}</datalist>
+<datalist id="dl-kind">{% for k in kinds %}<option value="{{ k }}">{% endfor %}</datalist>
+
+<div class="card" id="annuity">
+  <div class="card-head"><h2>연차료 규칙</h2>
+    <span class="sub">조회 우선순위: (국가,구분) &gt; (전체,구분) &gt; (국가,전체) · 국가/구분 비우면 '전체'</span></div>
+  <form class="card-body" method="post" action="{{ url_for('admin.rules_annuity') }}">{{ csrf_field() }}
+    <div class="table-wrap">
+      <table class="table compact">
+        <thead><tr><th>국가</th><th>구분</th><th>기준일</th><th>규칙</th><th class="num">시작 연차</th>
+          <th>개월 목록</th><th>정확도·설명</th><th class="center">사용</th><th class="center">삭제</th></tr></thead>
+        <tbody>
+        {% for r in annuity_rules %}{% set p = 'r' ~ r.id ~ '__' %}
+          <tr{% if not r.active %} class="muted-row"{% endif %}>
+            <td><input type="text" name="{{ p }}country" value="{{ r.country or '' }}" list="dl-country" style="width:80px" placeholder="전체"></td>
+            <td><input type="text" name="{{ p }}kind" value="{{ r.kind or '' }}" list="dl-kind" style="width:80px" placeholder="전체"></td>
+            <td><select name="{{ p }}base">{% for v, l in bases %}<option value="{{ v }}"{% if r.base == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></td>
+            <td><select name="{{ p }}rule">{% for v, l in rule_types %}<option value="{{ v }}"{% if r.rule == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></td>
+            <td class="num"><input type="number" name="{{ p }}start_year" value="{{ r.start_year if r.start_year is not none else '' }}" style="width:64px"></td>
+            <td><input type="text" name="{{ p }}months" value="{{ r.months|join(', ') }}" style="width:110px" placeholder="42, 90, 138"></td>
+            <td><input type="text" name="{{ p }}accuracy_note" value="{{ r.accuracy_note or '' }}" style="width:100%;min-width:220px"></td>
+            <td class="center"><input type="checkbox" name="{{ p }}active" value="1"{% if r.active %} checked{% endif %}></td>
+            <td class="center"><input type="checkbox" name="{{ p }}delete" value="1"></td>
+          </tr>
+        {% endfor %}
+          <tr>
+            <td><input type="text" name="new__country" list="dl-country" style="width:80px" placeholder="새 국가"></td>
+            <td><input type="text" name="new__kind" list="dl-kind" style="width:80px" placeholder="전체"></td>
+            <td><select name="new__base">{% for v, l in bases %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></td>
+            <td><select name="new__rule">{% for v, l in rule_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></td>
+            <td class="num"><input type="number" name="new__start_year" style="width:64px"></td>
+            <td><input type="text" name="new__months" style="width:110px"></td>
+            <td><input type="text" name="new__accuracy_note" style="width:100%;min-width:220px" placeholder="설명"></td>
+            <td class="center"><input type="checkbox" name="new__active" value="1" checked></td>
+            <td></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="help">US_MAINT 는 개월 목록(등록 후 42/90/138개월), TM_RENEW 는 [120](10년) 처럼 입력합니다. 저장하면 기한 계산에 바로 반영됩니다.</p>
+    <button class="btn btn-primary" type="submit">{{ icon('check') }}연차료 규칙 저장</button>
+  </form>
+</div>
+
+<div class="card narrow" id="term">
+  <div class="card-head"><h2>존속기간 규칙</h2></div>
+  <form class="card-body" method="post" action="{{ url_for('admin.rules_term') }}">{{ csrf_field() }}
+    <table class="table compact">
+      <thead><tr><th>구분</th><th>기준일</th><th class="num">연수</th></tr></thead>
+      <tbody>
+      {% for t in term_rules %}
+        <tr>
+          <td>{{ t.kind }}</td>
+          <td><select name="base__{{ t.kind }}">{% for v, l in bases %}<option value="{{ v }}"{% if t.base == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></td>
+          <td class="num"><input type="number" name="years__{{ t.kind }}" min="1" max="50" value="{{ t.years }}" style="width:70px"></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p class="help">상표는 등록일 + 연수 단위로 갱신(무기한)되어 다음 갱신일을 표시합니다.</p>
+    <button class="btn btn-primary" type="submit">{{ icon('check') }}존속기간 규칙 저장</button>
+  </form>
+</div>

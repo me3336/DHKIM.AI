@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/imports.css') }}">{% endblock %}
+{% block breadcrumb %}<div class="breadcrumb"><a href="{{ url_for('imports.index') }}">엑셀 가져오기/내보내기</a> › 결과</div>{% endblock %}
+{% block subtitle %}<p>#{{ batch.id }} · {{ batch.filename or '–' }} · {{ batch.ts|ymdhm }}{% if batch.actor %} · {{ batch.actor }}{% endif %}</p>{% endblock %}
+
+{% block content %}
+{% set r = result %}
+<div class="banner banner-info" style="border-radius:10px; margin-bottom:16px">{{ icon('check') }}
+  {% if batch.status == 'applied' %}DB 에 반영했습니다.{% else %}상태: {{ batch.status }}{% endif %}
+  {% if r.replaced %}기존 데이터를 교체했습니다.{% endif %}
+  {% if r.pre_backup_path or batch.pre_backup_path %}<span class="muted small">교체 전 백업: {{ r.pre_backup_path or batch.pre_backup_path }}</span>{% endif %}
+</div>
+
+<div class="kpis">
+  <a class="kpi kpi-info" {% if patents_url %}href="{{ patents_url }}"{% endif %}><div class="kpi-label">{{ icon('list') }}특허</div><div class="kpi-value">{{ r.patents|default('–') }}<small>건</small></div>
+    <div class="kpi-sub">빈 예비행 {{ r.placeholders|default(0) }}건 제외</div></a>
+  <a class="kpi" {% if ledger_url %}href="{{ ledger_url }}"{% endif %}><div class="kpi-label">{{ icon('receipt') }}원장</div><div class="kpi-value">{{ r.ledger|default('–') }}<small>행</small></div>
+    <div class="kpi-sub">출원 {{ r.ledger_app|default('–') }} · 등록 {{ r.ledger_reg|default('–') }}</div></a>
+  <div class="kpi"><div class="kpi-label">{{ icon('users') }}발명자</div><div class="kpi-value">{{ r.persons|default('–') }}<small>명</small></div>
+    <div class="kpi-sub">연결 {{ r.patent_inventors|default('–') }} · 포상 {{ r.rewards|default('–') }}</div></div>
+  <div class="kpi"><div class="kpi-label">{{ icon('briefcase') }}대리인</div><div class="kpi-value">{{ r.agents|default('–') }}<small>곳</small></div>
+    <div class="kpi-sub">대사 장부 {{ r.reconcile_book|default('–') }}항목</div></div>
+  <a class="kpi {{ 'kpi-warn' if issue_counts.get('review') else 'kpi-good' }}" href="{{ url_for('issues.index', batch=batch.id) }}">
+    <div class="kpi-label">{{ icon('alert') }}점검 항목</div><div class="kpi-value">{{ issue_counts.get('review', 0) }}<small>건 검토</small></div>
+    <div class="kpi-sub">자동 정리 {{ issue_counts.get('auto_fixed', 0) }}건</div></a>
+</div>
+
+<div class="card narrow">
+  <div class="card-head"><h3>다음 할 일</h3></div>
+  <div class="card-body">
+    <ol style="margin:0; padding-left:18px; line-height:1.9">
+      <li><a href="{{ url_for('issues.index', batch=batch.id) }}">데이터 점검</a>에서 '검토 필요' 항목을 확인하세요 (NO 중복, 날짜 해석 불가, 포상 칸 오입력 등).</li>
+      {% if patents_url %}<li><a href="{{ patents_url }}">특허 목록</a>에서 건수·상태가 원본과 같은지 확인하세요.</li>{% endif %}
+      <li>원본 엑셀은 그대로 두었습니다. 이후 변경은 웹에서 하세요.</li>
+    </ol>
+  </div>
+  <div class="card-foot"><a class="btn" href="{{ url_for('imports.index') }}">가져오기 화면으로</a></div>
+</div>
+{% endblock %}

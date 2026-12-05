@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% from "components/macros.html" import empty_state, pagination %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/imports.css') }}">{% endblock %}
+{% block subtitle %}<p>엑셀 가져오기에서 자동으로 고친 값과 사람이 확인해야 할 값을 규칙별로 모았습니다.</p>{% endblock %}
+{% block actions %}
+  {% if imports_url %}<a class="btn" href="{{ imports_url }}">{{ icon('upload') }}엑셀 가져오기</a>{% endif %}
+{% endblock %}
+
+
+{% block content %}
+{%- set base_args = {'severity': f.severity, 'state': f.state, 'batch': f.batch, 'entity': f.entity} -%}
+<div class="kpis">
+  <a class="kpi {{ 'kpi-warn' if counts.get('review') else 'kpi-good' }}" href="{{ url_for('issues.index', severity='review', state='open') }}">
+    <div class="kpi-label">{{ icon('alert') }}검토 필요</div><div class="kpi-value">{{ counts.get('review', 0) }}<small>건</small></div>
+    <div class="kpi-sub">사람이 판단해야 하는 항목</div></a>
+  <a class="kpi kpi-info" href="{{ url_for('issues.index', severity='auto_fixed', state='open') }}">
+    <div class="kpi-label">{{ icon('check') }}자동 정리</div><div class="kpi-value">{{ counts.get('auto_fixed', 0) }}<small>건</small></div>
+    <div class="kpi-sub">이미 고쳐서 넣은 값 (확인용)</div></a>
+  <a class="kpi kpi-good" href="{{ url_for('issues.index', severity='all', state='resolved') }}">
+    <div class="kpi-label">{{ icon('history') }}처리 완료</div><div class="kpi-value">{{ resolved_n }}<small>건</small></div></a>
+</div>
+
+<form class="filters" method="get">
+  <div class="seg" style="margin:0">
+    {% for v, l in (('review', '검토 필요'), ('auto_fixed', '자동 정리'), ('all', '전체')) %}
+      <a class="{{ 'on' if f.severity == v }}" href="{{ url_for('issues.index', severity=v, state=f.state, batch=f.batch, entity=f.entity) }}">{{ l }}</a>
+    {% endfor %}
+  </div>
+  <select name="state" onchange="this.form.submit()">
+    <option value="open" {{ 'selected' if f.state == 'open' }}>미처리</option>
+    <option value="resolved" {{ 'selected' if f.state == 'resolved' }}>처리 완료</option>
+    <option value="all" {{ 'selected' if f.state == 'all' }}>전체</option>
+  </select>
+  <select name="entity" onchange="this.form.submit()">
+    <option value="">모든 대상</option>
+    {% for v, l in (('patent', '특허'), ('ledger_entry', '원장'), ('agent', '대리인'), ('person', '발명자'), ('reconcile_book', '대사')) %}
+      <option value="{{ v }}" {{ 'selected' if f.entity == v }}>{{ l }}</option>
+    {% endfor %}
+  </select>
+  {% if batches|length > 1 %}
+  <select name="batch" onchange="this.form.submit()">
+    <option value="">모든 가져오기</option>
+    {% for b in batches %}<option value="{{ b.id }}" {{ 'selected' if f.batch == b.id }}>#{{ b.id }} {{ b.ts|ymd }} {{ b.filename or '' }}</option>{% endfor %}
+  </select>
+  {% endif %}
+  <input type="hidden" name="severity" value="{{ f.severity }}">
+  {% if f.rule %}<input type="hidden" name="rule" value="{{ f.rule }}">{% endif %}
+</form>
+
+<div class="issues-layout">
+  {# ── 규칙별 묶음 ── #}
+  <div class="card card-flush">
+    <div class="card-head"><h3>규칙별</h3><span class="sub">{{ groups|sum(attribute='count') }}건</span></div>
+    <div class="card-body">
+      {% if not groups %}
+        <div class="pad muted small">해당 항목이 없습니다.</div>
+      {% else %}
+      <div class="rule-list">
+        <a href="{{ url_for('issues.index', **base_args) }}" class="{{ 'active' if not f.rule }}"><span>전체</span><span class="cnt">{{ groups|sum(attribute='count') }}</span></a>
+        {% for g in groups %}
+          <a href="{{ url_for('issues.index', rule=g.rule_code, **base_args) }}" class="{{ 'active' if f.rule == g.rule_code }}" title="{{ g.help }}">
+            <span><span class="sev sev-{{ g.severity }}">{{ '검토' if g.severity == 'review' else '자동' }}</span> {{ g.label }}<span class="code">{{ g.rule_code }}</span></span>
+            <span class="cnt">{{ g.count }}</span>
+          </a>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  {# ── 항목 표 ── #}
+  <div class="card card-flush" x-data="{ sel: [], all: false }">
+    {% if f.rule and rule_labels.get(f.rule) %}
+      <div class="card-head"><div><h3>{{ rule_labels[f.rule][0] }} <span class="muted small">{{ f.rule }}</span></h3>
+        <div class="sub">{{ rule_labels[f.rule][1] }}</div></div><span class="sub">{{ total }}건</span></div>
+    {% endif %}
+    {% if not rows %}
+      <div class="card-body">
+        {% if f.state == 'open' and f.severity == 'review' %}
+          {{ empty_state('검토할 항목이 없습니다', '가져오기에서 사람이 확인할 값이 남아 있지 않습니다.', icon_name='check') }}
+        {% else %}
+          {{ empty_state('해당 항목이 없습니다', '필터를 바꿔 보세요.', icon_name='filter') }}
+        {% endif %}
+      </div>
+    {% else %}
+    <form method="post" action="{{ url_for('issues.bulk') }}" id="bulk-form"
+          onsubmit="return confirm(this.scope.value === 'rule' ? '이 규칙의 미처리 항목 {{ total }}건을 모두 처리 완료로 표시할까요?' : '선택한 항목을 처리 완료로 표시할까요?')">{{ csrf_field() }}
+      <input type="hidden" name="severity" value="{{ f.severity }}"><input type="hidden" name="state" value="{{ f.state }}">
+      {% if f.rule %}<input type="hidden" name="rule" value="{{ f.rule }}">{% endif %}
+      {% if f.batch %}<input type="hidden" name="batch" value="{{ f.batch }}">{% endif %}
+      {% if f.entity %}<input type="hidden" name="entity" value="{{ f.entity }}">{% endif %}
+      <input type="hidden" name="scope" value="selected">
+      {% if f.state != 'resolved' %}
+      <div class="bulkbar">
+        <span class="small muted" x-text="sel.length ? sel.length + '건 선택' : '항목을 선택하면 한꺼번에 처리할 수 있습니다'"></span>
+        <span class="grow"></span>
+        <button class="btn btn-sm" type="submit" :disabled="!sel.length" onclick="this.form.scope.value='selected'">{{ icon('check') }}선택 항목 {{ '확인' if f.severity == 'auto_fixed' else '무시' }}</button>
+        {% if f.rule %}<button class="btn btn-sm btn-ghost" type="submit" onclick="this.form.scope.value='rule'">이 규칙 전체 처리 ({{ total }})</button>{% endif %}
+      </div>
+      {% endif %}
+    </form>
+    <div class="table-wrap"><table class="table compact">
+      <thead><tr>
+        <th style="width:28px">{% if f.state != 'resolved' %}<input type="checkbox" x-model="all"
+            @change="sel = all ? [...document.querySelectorAll('.issue-cb')].map(e => e.value) : []" aria-label="전체 선택">{% endif %}</th>
+        <th>규칙</th><th>위치</th><th>대상</th><th>원래 값 → 제안/정리 값</th><th class="right">처리</th>
+      </tr></thead>
+      <tbody>
+      {% for r in rows %}{% set i = r.issue %}
+        <tr class="{{ 'muted-row' if i.resolved_at }}">
+          <td>{% if not i.resolved_at %}<input type="checkbox" class="issue-cb" name="ids" value="{{ i.id }}" form="bulk-form" x-model="sel">{% endif %}</td>
+          <td class="nowrap"><span class="sev sev-{{ i.severity }}">{{ '검토' if i.severity == 'review' else '자동' }}</span>
+            <span title="{{ rule_labels.get(i.rule_code, ('', ''))[1] }}">{{ rule_labels.get(i.rule_code, (i.rule_code, ''))[0] }}</span></td>
+          <td class="nowrap small">{{ (i.sheet or '')|trim }}{% if i.row %} <b>{{ i.row }}</b>행{% endif %}{% if i.col %} {{ i.col }}열{% endif %}</td>
+          <td class="small">{{ r.target or ('—' if not i.entity_id else i.entity ~ ' #' ~ i.entity_id) }}
+            {% if r.field_label %}<div class="muted">{{ r.field_label }}: {{ r.current|dash }}</div>{% endif %}</td>
+          <td class="issue-val small"><span>{{ i.raw_value|dash }}</span>{% if i.suggested %}<span class="arrow">→</span><b>{{ i.suggested }}</b>{% endif %}</td>
+          <td>
+            {% if i.resolved_at %}
+              <div class="issue-actions"><span class="sev sev-done" title="{{ i.resolved_by or '' }} · {{ i.resolved_at|ymdhm }}">{{ resolution_labels.get(i.resolution, i.resolution) }}</span>
+                <form method="post" action="{{ url_for('issues.reopen', issue_id=i.id, **base_args) }}">{{ csrf_field() }}<button class="btn btn-sm btn-ghost" type="submit">다시 열기</button></form></div>
+            {% else %}
+              <div class="issue-actions" x-data="{ edit: false }">
+                {% if r.can_apply and i.severity == 'review' %}
+                  {% if r.suggest_ok %}
+                  <form method="post" action="{{ url_for('issues.apply', issue_id=i.id, rule=f.rule, page=page, **base_args) }}"
+                        onsubmit='return confirm({{ (r.field_label ~ " 값을 [" ~ i.suggested ~ "](으)로 바꿀까요?")|tojson }})'>{{ csrf_field() }}
+                    <button class="btn btn-sm btn-primary" type="submit" title="제안 값을 그대로 적용">제안 적용</button></form>
+                  {% endif %}
+                  <button class="btn btn-sm" type="button" @click="edit = !edit" title="값을 직접 입력해 적용">{{ icon('edit') }}</button>
+                  <form method="post" x-show="edit" x-cloak action="{{ url_for('issues.apply', issue_id=i.id, rule=f.rule, page=page, **base_args) }}" class="row-gap">{{ csrf_field() }}
+                    <input type="text" name="value" value="{{ i.suggested or r.current or '' }}" style="width:130px; height:28px" placeholder="{{ r.field_label }}">
+                    <button class="btn btn-sm btn-primary" type="submit">적용</button></form>
+                {% endif %}
+                {% if r.edit_url %}<a class="btn btn-sm btn-ghost" href="{{ r.edit_url }}" title="해당 화면에서 직접 수정">직접 수정</a>{% endif %}
+                <form method="post" action="{{ url_for('issues.ignore', issue_id=i.id, rule=f.rule, page=page, **base_args) }}">{{ csrf_field() }}
+                  <button class="btn btn-sm btn-ghost" type="submit">{{ '확인' if i.severity == 'auto_fixed' else '무시' }}</button></form>
+              </div>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <div class="card-foot">{{ pagination(page, pages) }}<span class="small muted">총 {{ total }}건</span></div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

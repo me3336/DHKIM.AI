@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% from "components/macros.html" import empty_state %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/imports.css') }}">{% endblock %}
+{% block subtitle %}<p>원본 관리대장(엑셀)을 웹 DB 로 옮기거나, 웹 데이터를 엑셀로 주고받습니다.</p>{% endblock %}
+
+{% block content %}
+<div class="kpis">
+  <div class="kpi kpi-info"><div class="kpi-label">{{ icon('list') }}DB 특허</div><div class="kpi-value">{{ db.patents }}<small>건</small></div>
+    <div class="kpi-sub">{{ '비어 있음 — 최초 가져오기를 하세요' if not db.patents else '가져온 데이터가 있습니다' }}</div></div>
+  <div class="kpi"><div class="kpi-label">{{ icon('receipt') }}DB 원장</div><div class="kpi-value">{{ db.ledger }}<small>행</small></div></div>
+  <a class="kpi {{ 'kpi-warn' if db.open_issues else 'kpi-good' }}" href="{{ url_for('issues.index') }}">
+    <div class="kpi-label">{{ icon('alert') }}검토할 점검 항목</div><div class="kpi-value">{{ db.open_issues }}<small>건</small></div>
+    <div class="kpi-sub">데이터 점검 화면으로</div></a>
+</div>
+
+<div class="imp-cards">
+  {# ── 1. 최초 가져오기 (WP1) ── #}
+  <div class="card">
+    <div class="card-head"><h3><span class="imp-step">1</span>최초 가져오기</h3>{% if db.patents %}<span class="tag tag-warn">교체 모드</span>{% endif %}</div>
+    <div class="card-body" x-data="{ name: '', over: false, busy: false }">
+      <p>원본 <b>최신지식재산권현황.xlsm</b> 을 올리면 특허현황·결제현황 원장·업체연락처·설정·대사를 읽어
+        <b>미리보기</b>를 보여 줍니다. 원본 파일은 수정하지 않습니다.</p>
+      {% if db.patents %}<p class="text-warn small">{{ icon('alert') }} DB 에 이미 데이터가 있습니다. 적용하면 자동 백업 후 <b>전체 교체</b>됩니다.</p>{% endif %}
+      <form method="post" action="{{ url_for('imports.upload') }}" enctype="multipart/form-data" @submit="busy = true">{{ csrf_field() }}
+        <label class="dropzone" :class="{ over }" @dragover.prevent="over = true" @dragleave="over = false"
+               @drop.prevent="over = false; $refs.f.files = $event.dataTransfer.files; name = $refs.f.files[0]?.name || ''">
+          {{ icon('upload') }}
+          <span x-show="!name">엑셀 파일을 끌어다 놓거나 클릭해 선택 (.xlsx, .xlsm)</span>
+          <span class="fname" x-show="name" x-text="name"></span>
+          <input type="file" name="file" accept=".xlsx,.xlsm" x-ref="f" required @change="name = $event.target.files[0]?.name || ''">
+        </label>
+        <div style="margin-top:10px; text-align:right">
+          <button class="btn btn-primary" type="submit" :disabled="!name || busy">
+            <span x-show="!busy">{{ icon('search') }}읽고 미리보기</span><span x-show="busy">읽는 중… (수 초)</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  {# ── 2. 다시 올리기 (WP7) ── #}
+  <div class="card {% if not diff_url %}disabled{% endif %}">
+    <div class="card-head"><h3><span class="imp-step">2</span>다시 올리기(변경 비교)</h3>{% if not diff_url %}<span class="tag">준비 중</span>{% endif %}</div>
+    <div class="card-body">
+      <p>웹에서 내보낸 엑셀을 고쳐 다시 올리면 바뀐 곳만 비교해 보여 주고, 웹과 엑셀이 동시에 바뀐 곳은 골라서 반영합니다.</p>
+      <div style="margin-top:auto; text-align:right">
+        {% if diff_url %}<a class="btn" href="{{ diff_url }}">{{ icon('upload') }}변경 비교하기</a>
+        {% else %}<button class="btn" disabled title="이 기능은 아직 준비 중입니다">{{ icon('upload') }}변경 비교하기</button>{% endif %}
+      </div>
+    </div>
+  </div>
+
+  {# ── 3. 내보내기 (WP7) ── #}
+  <div class="card {% if not export_url %}disabled{% endif %}">
+    <div class="card-head"><h3><span class="imp-step">3</span>내보내기</h3>{% if not export_url %}<span class="tag">준비 중</span>{% endif %}</div>
+    <div class="card-body">
+      <p>현재 DB 를 원본과 비슷한 서식의 엑셀로 내려받습니다. 비용 없는 '송부용' 파일도 만들 수 있습니다.</p>
+      <div style="margin-top:auto; text-align:right">
+        {% if export_url %}<a class="btn" href="{{ export_url }}">{{ icon('download') }}엑셀 내보내기</a>
+        {% else %}<button class="btn" disabled title="이 기능은 아직 준비 중입니다">{{ icon('download') }}엑셀 내보내기</button>{% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card card-flush">
+  <div class="card-head"><h3>최근 가져오기 기록</h3><span class="sub">최근 10건</span></div>
+  <div class="card-body">
+  {% if not batches %}
+    {{ empty_state('아직 가져온 기록이 없습니다', '위 1번 카드에서 원본 엑셀을 올려 시작하세요.', icon_name='upload') }}
+  {% else %}
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>#</th><th>일시</th><th>파일</th><th>작업자</th><th>상태</th><th class="num">특허</th><th class="num">원장</th><th class="num">검토 필요</th><th></th></tr></thead>
+      <tbody>
+      {% for r in batches %}{% set b = r.batch %}{% set res = r.result or r.legacy or {} %}
+        <tr>
+          <td>{{ b.id }}</td>
+          <td class="nowrap">{{ b.ts|ymdhm }}</td>
+          <td>{{ b.filename or '–' }}</td>
+          <td>{{ b.actor or '–' }}</td>
+          <td>{% if b.status == 'applied' %}<span class="sev sev-done">적용됨</span>{% elif b.status == 'preview' %}<span class="sev sev-review">미리보기</span>{% else %}<span class="sev">{{ b.status }}</span>{% endif %}
+            {% if r.mode and r.mode != 'initial' %}<span class="tag">{{ r.mode }}</span>{% endif %}</td>
+          <td class="num">{{ res.patents if res.patents is defined else (r.preview.counts.patents if r.preview else '–') }}</td>
+          <td class="num">{{ res.ledger if res.ledger is defined else '–' }}</td>
+          <td class="num">{{ res.issues_review if res.issues_review is defined else (r.preview.issues.review if r.preview else '–') }}</td>
+          <td class="right">
+            {% if b.status == 'preview' and (not r.mode or r.mode == 'initial') %}<a class="btn btn-sm" href="{{ url_for('imports.preview', batch_id=b.id) }}">미리보기 열기</a>
+            {% elif not r.mode or r.mode == 'initial' %}<a class="btn btn-sm btn-ghost" href="{{ url_for('imports.result', batch_id=b.id) }}">결과</a>{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% from "components/macros.html" import pagination, empty_state %}
+{% from "components/icons.html" import icon %}
+
+{% block subtitle %}<p class="muted small mt-0">모든 데이터 변경·권한 전환·백업/복원 기록 · {{ total|won }}건</p>{% endblock %}
+{% block actions %}
+  <a class="btn" href="{{ url_for('history.export', format='csv', **export_args) }}">{{ icon('download') }}CSV</a>
+  <a class="btn" href="{{ url_for('history.export', format='xlsx', **export_args) }}">{{ icon('download') }}엑셀</a>
+{% endblock %}
+
+{% block content %}
+<form class="card mb-2" method="get" action="{{ url_for('history.index') }}">
+  <div class="card-body">
+    <div class="form-grid">
+      <label class="field"><span>대상</span>
+        <select name="entity"><option value="">전체</option>
+          {% for e in entities %}<option value="{{ e }}"{% if f.entity == e %} selected{% endif %}>{{ entity_labels.get(e, e) }}</option>{% endfor %}
+        </select></label>
+      <label class="field"><span>작업</span>
+        <select name="action"><option value="">전체</option>
+          {% for a in actions %}<option value="{{ a }}"{% if f.action == a %} selected{% endif %}>{{ action_labels.get(a, a) }}</option>{% endfor %}
+        </select></label>
+      <label class="field"><span>역할</span>
+        <select name="role"><option value="">전체</option>
+          {% for r, l in role_labels.items() %}<option value="{{ r }}"{% if f.role == r %} selected{% endif %}>{{ l }}</option>{% endfor %}
+        </select></label>
+      <label class="field"><span>작성자·IP·PC</span><input type="text" name="actor" value="{{ f.actor }}"></label>
+      <label class="field"><span>시작일</span><input type="date" name="date_from" value="{{ f.date_from|ymd }}"></label>
+      <label class="field"><span>종료일</span><input type="date" name="date_to" value="{{ f.date_to|ymd }}"></label>
+      <label class="field"><span>대상 ID</span><input type="text" name="entity_id" value="{{ f.entity_id }}"></label>
+      <label class="field"><span>검색어 <em class="muted">(필드·값)</em></span><input type="search" name="q" value="{{ f.q }}"></label>
+    </div>
+    {% if f.batch %}<input type="hidden" name="batch" value="{{ f.batch }}">{% endif %}
+    <div class="row-gap">
+      <button class="btn btn-primary" type="submit">{{ icon('filter') }}조회</button>
+      <a class="btn btn-ghost" href="{{ url_for('history.index') }}">초기화</a>
+    </div>
+  </div>
+</form>
+
+{% if f.batch %}
+<div class="banner banner-info mb-2">{{ icon('info') }} 배치 <b>#{{ f.batch }}</b>
+  {% if batch_info %} — {{ batch_info.filename|dash }} ({{ batch_info.ts|ymdhm }}, {{ batch_info.status }}){% endif %}
+  의 변경만 표시 중 · <a href="{{ url_for('history.index', **no_batch_args) }}">전체 보기</a></div>
+{% endif %}
+
+<div class="grid" style="grid-template-columns: minmax(0, 1fr) 280px; align-items: start">
+  <div class="card">
+    {% if rows %}
+    <div class="table-wrap">
+      <table class="table compact">
+        <thead><tr><th>시각</th><th>작성자</th><th>대상</th><th>작업</th><th>필드</th><th>변경 내용</th><th>배치</th></tr></thead>
+        <tbody>
+        {% for r in rows %}
+          <tr>
+            <td class="nowrap small">{{ r.ts|ymdhm }}</td>
+            <td class="small">
+              <span class="tag">{{ role_labels.get(r.role, r.role)|dash }}</span> {{ r.actor_name or '' }}
+              {% if r.client_ip or r.hostname %}<div class="muted small">{{ r.hostname or '' }} {{ r.client_ip or '' }}</div>{% endif %}
+            </td>
+            <td class="small nowrap">{{ entity_labels.get(r.entity, r.entity) }}
+              {% if r.entity_id %}<a class="muted" href="{{ url_for('history.index', entity=r.entity, entity_id=r.entity_id) }}">#{{ r.entity_id }}</a>{% endif %}</td>
+            <td class="small nowrap">{{ action_labels.get(r.action, r.action) }}</td>
+            <td class="small">{{ r.field|dash }}</td>
+            <td class="small" style="max-width:520px">
+              {%- if r.old is not none and r.new is not none -%}
+                <span class="diff-old">{{ r.old|truncate(200) }}</span> → <span class="diff-new">{{ r.new|truncate(200) }}</span>
+              {%- elif r.new is not none -%}
+                {% if r.new|length > 120 %}<details><summary class="diff-new">{{ r.new|truncate(120) }}</summary><code class="small">{{ r.new }}</code></details>
+                {% else %}<span class="diff-new">{{ r.new }}</span>{% endif %}
+              {%- elif r.old is not none -%}
+                {% if r.old|length > 120 %}<details><summary class="diff-old">{{ r.old|truncate(120) }}</summary><code class="small">{{ r.old }}</code></details>
+                {% else %}<span class="diff-old">{{ r.old }}</span>{% endif %}
+              {%- else -%}<span class="muted">–</span>{%- endif -%}
+            </td>
+            <td class="small">{% if r.batch_id %}<a href="{{ url_for('history.index', batch=r.batch_id) }}">#{{ r.batch_id }}</a>{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="pad">{{ pagination(page, pages) }}</div>
+    {% else %}
+      {{ empty_state('조건에 맞는 변경 이력이 없습니다', icon_name='history') }}
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h3>배치별 변경</h3><span class="sub">가져오기 등</span></div>
+    <div class="card-body">
+      {% if batches %}
+      <ul class="stack" style="list-style:none;padding:0;margin:0">
+        {% for b in batches %}
+        <li>
+          <a href="{{ url_for('history.index', batch=b.batch_id) }}"><b>#{{ b.batch_id }}</b> {{ b.filename or '' }}</a>
+          <div class="muted small">{{ b.last|ymdhm }} · {{ b.count|won }}건{% if b.actor %} · {{ b.actor }}{% endif %}
+            {% if b.status %}<span class="tag">{{ b.status }}</span>{% endif %}</div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="muted small mb-0">배치로 묶인 변경이 없습니다.</p>{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% from "components/macros.html" import empty_state, money %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/ledger.css') }}">{% endblock %}
+{% block subtitle %}<p>특허사무소 연락처와 담당 건수.{% if not can('finance') %} 담당자 개인연락처는 재경·관리자 권한에서 보입니다.{% endif %}</p>{% endblock %}
+{% block actions %}
+  {% if can('admin') %}<a class="btn btn-primary" href="{{ url_for('agents.create') }}">{{ icon('plus') }}대리인 추가</a>{% endif %}
+{% endblock %}
+
+{% block content %}
+<form class="agent-search no-print" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="사무소명·별칭·전화·주소 검색">
+  <button class="btn" type="submit">{{ icon('search') }}검색</button>
+  {% if q %}<a class="btn btn-ghost" href="{{ url_for('agents.index') }}">초기화</a>{% endif %}
+</form>
+
+{% if not items %}
+  <div class="card">{{ empty_state('대리인이 없습니다', '검색 조건을 바꾸거나 엑셀에서 업체연락처를 가져오세요.') }}</div>
+{% else %}
+<div class="agent-cards">
+  {% for it in items %}{% set a = it.agent %}
+  <article class="card agent-card">
+    <div class="card-head">
+      <div>
+        <h3><a href="{{ url_for('agents.detail', agent_id=a.id) }}">{{ a.name }}</a></h3>
+        {% if a.aliases %}<div class="aliases">{% for al in a.aliases %}<span class="tag">{{ al }}</span>{% endfor %}</div>{% endif %}
+      </div>
+      <span class="muted small">담당 {{ it.patent_total }}건</span>
+    </div>
+    <div class="card-body">
+      <dl class="dl">
+        {% if a.phone %}<dt>전화</dt><dd>{{ a.phone }}</dd>{% endif %}
+        {% if a.fax %}<dt>FAX</dt><dd>{{ a.fax }}</dd>{% endif %}
+        {% if a.homepage %}<dt>홈페이지</dt><dd><a href="{{ a.homepage if '://' in a.homepage else 'http://' ~ a.homepage }}" target="_blank" rel="noopener">{{ a.homepage }}</a></dd>{% endif %}
+        {% if a.address %}<dt>주소</dt><dd>{{ a.address }}</dd>{% endif %}
+        {% if a.note %}<dt>비고</dt><dd>{{ a.note }}</dd>{% endif %}
+      </dl>
+      {% if can('finance') and (a.contact_name or a.mobile or a.direct_phone or a.email) %}
+      <dl class="dl contact-private">
+        <dt>담당자</dt><dd>{{ a.contact_name or '' }} {{ a.contact_title or '' }}{% if a.contact_dept %} · {{ a.contact_dept }}{% endif %}</dd>
+        {% if a.direct_phone %}<dt>직통</dt><dd>{{ a.direct_phone }}</dd>{% endif %}
+        {% if a.mobile %}<dt>휴대폰</dt><dd>{{ a.mobile }}</dd>{% endif %}
+        {% if a.email %}<dt>이메일</dt><dd><a href="mailto:{{ a.email }}">{{ a.email }}</a></dd>{% endif %}
+      </dl>
+      {% endif %}
+      {% if it.status_counts %}
+      <div class="status-counts">
+        {% for st in statuses if it.status_counts.get(st) %}
+          <a href="{{ url_for('patents.index', agent=a.name, status=st) }}" class="chip chip-sm st-{{ st }}">{{ st }}<b>{{ it.status_counts[st] }}</b></a>
+        {% endfor %}
+        {% if it.status_counts.get('미정') %}<span class="chip chip-sm chip-empty">미정<b>{{ it.status_counts['미정'] }}</b></span>{% endif %}
+      </div>
+      {% endif %}
+      {% if can('finance') and (it.year_totals.APP or it.year_totals.REG) %}
+      {% for led, led_label in (('APP', '출원 투자'), ('REG', '등록 지급수수료')) %}{% if it.year_totals[led] %}
+      <table class="year-totals">
+        <caption class="muted small">{{ led_label }}</caption>
+        {% for y, v in it.year_totals[led].items() %}{% if loop.index <= 3 %}
+          <tr><td class="muted">{{ y }}년</td><td class="num">{{ money(v) }}원</td></tr>
+        {% endif %}{% endfor %}
+      </table>
+      {% endif %}{% endfor %}
+      {% endif %}
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

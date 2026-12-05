@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% from "components/macros.html" import empty_state, money, status_chip, kpi_card, modal %}
+{% from "people/_macros.html" import people_tabs, role_badge, reward_status with context %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/people.css') }}">{% endblock %}
+{% block breadcrumb %}<div class="breadcrumb"><a href="{{ url_for('people.index') }}">발명자·포상</a> › {{ person.name }}</div>{% endblock %}
+{% block subtitle %}<p class="muted small mb-0">{{ person.dept or '부서 미상' }}{% if not person.active %} · <span class="tag">비활성</span>{% endif %}{% if person.note %} · {{ person.note }}{% endif %}</p>{% endblock %}
+{% block actions %}
+  {%- if can('admin') %}
+  <button class="btn btn-sm" type="button" @click="$dispatch('open-modal', 'person-edit')">정보 수정</button>
+  <button class="btn btn-sm" type="button" @click="$dispatch('open-modal', 'person-merge')">다른 사람과 병합…</button>
+  {%- endif %}
+{% endblock %}
+{% block content %}
+{{ people_tabs('people') }}
+
+{%- if summary %}
+<div class="kpis">
+  {{ kpi_card('실발명', summary.real_count, unit='건', tone='good') }}
+  {{ kpi_card('명목', summary.nominal_count, unit='건') }}
+  {{ kpi_card('등록', summary.reg_count, unit='건', tone='info') }}
+  {%- if can('finance') %}
+  {{ kpi_card('포상 합계', (summary.reward_amount or 0)|won, unit='원', sub='개인 지정 ' ~ (summary.reward_direct_amount or 0)|won ~ '원 + 특허 단위 배분') }}
+  {%- endif %}
+</div>
+{%- endif %}
+
+<section class="card card-flush mb-0">
+  <div class="card-head"><h3 class="mb-0">내 특허 <small class="muted">{{ patents|length }}건</small></h3></div>
+  {%- if patents %}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr>
+      <th>구분</th><th class="right">NO</th><th>발명의 명칭</th><th>국가</th><th>상태</th>
+      <th>출원번호</th><th>등록번호</th><th>역할</th><th class="right">지분</th><th>원문 발명자</th>
+      {%- if can('admin') %}<th></th>{% endif %}
+    </tr></thead>
+    <tbody>
+    {%- for x in patents %}
+      <tr>
+        <td>{{ x.kind }}</td>
+        <td class="right num"><a href="{{ people_patent_href(x.patent_id) }}">{{ x.no }}{% if x.dup_seq %}-{{ x.dup_seq }}{% endif %}</a></td>
+        <td class="pp-title"><a href="{{ people_patent_href(x.patent_id) }}">{{ x.title|dash }}</a></td>
+        <td>{{ x.country|dash }}</td>
+        <td>{{ status_chip(x.status, small=true) }}</td>
+        <td class="nowrap">{{ x.app_no|dash }}</td>
+        <td class="nowrap">{{ x.reg_no|dash }}</td>
+        <td>{{ role_badge(x.role) }}</td>
+        <td class="right num">{% if x.share_pct is not none %}{{ '%g'|format(x.share_pct) }}%{% else %}<span class="muted">–</span>{% endif %}</td>
+        <td class="small muted" title="{{ x.inventors_raw or '' }}">{{ (x.inventors_raw or '')|truncate(36) }}</td>
+        {%- if can('admin') %}
+        <td class="nowrap">
+          <form class="pp-inline" method="post" action="{{ url_for('people.edit_link', person_id=person.id, patent_id=x.patent_id) }}">{{ csrf_field() }}
+            <select name="role" aria-label="역할">
+              <option value="REAL" {% if x.role == 'REAL' %}selected{% endif %}>실</option>
+              <option value="NOMINAL" {% if x.role == 'NOMINAL' %}selected{% endif %}>명목</option>
+            </select>
+            <input type="number" name="share_pct" min="0" max="100" step="0.1" value="{{ '%g'|format(x.share_pct) if x.share_pct is not none else '' }}" placeholder="%" aria-label="지분(%)">
+            <button class="btn btn-sm" type="submit">저장</button>
+          </form>
+        </td>
+        {%- endif %}
+      </tr>
+    {%- endfor %}
+    </tbody>
+  </table>
+  </div>
+  {%- else %}
+    {{ empty_state('연결된 특허가 없습니다', icon_name='file') }}
+  {%- endif %}
+</section>
+
+<section class="card card-flush" style="margin-top:18px">
+  <div class="card-head"><h3 class="mb-0">포상 내역</h3></div>
+  {%- if can('finance') %}
+    {%- if rewards %}
+    <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>특허</th><th>구분</th><th>상태</th><th>수령</th><th class="right">포상액(원)</th><th class="right">내 몫(원)</th><th>지급일</th><th>비고</th></tr></thead>
+      <tbody>
+      {%- for r in rewards %}
+        <tr class="{% if r.unpaid %}pp-unpaid{% endif %}">
+          <td><a href="{{ people_patent_href(r.patent_id) }}">{{ r.kind }} {{ r.no }}</a> <span class="muted small">{{ (r.title or '')|truncate(24) }}</span></td>
+          <td>{{ r.type_label }}</td>
+          <td>{{ reward_status(r.status) }}{% if r.unpaid %} <span class="tag tag-warn">미지급</span>{% endif %}</td>
+          <td>{{ r.recipient }}</td>
+          <td class="right">{{ money(r.amount) }}</td>
+          <td class="right">{{ money(r.my_amount) }}</td>
+          <td>{{ r.paid_date|ymd or r.paid_raw or '' }}</td>
+          <td class="small">{{ r.note or '' }}</td>
+        </tr>
+      {%- endfor %}
+      </tbody>
+    </table>
+    </div>
+    {%- else %}
+      {{ empty_state('포상 기록이 없습니다', icon_name='receipt') }}
+    {%- endif %}
+  {%- else %}
+    <div class="card-body"><p class="muted mb-0">포상 금액은 재경 이상 권한에서 볼 수 있습니다.</p></div>
+  {%- endif %}
+</section>
+
+{%- if can('admin') %}
+{% call modal('person-edit', '발명자 정보 수정', footer=false) %}
+<form method="post" action="{{ url_for('people.edit', person_id=person.id) }}">{{ csrf_field() }}
+  <label class="field"><span>이름</span><input type="text" name="name" value="{{ person.name }}" required maxlength="60"></label>
+  <label class="field"><span>부서</span><input type="text" name="dept" value="{{ person.dept or '' }}"></label>
+  <label class="field"><span>비고</span><textarea name="note" rows="3">{{ person.note or '' }}</textarea></label>
+  <label class="field pp-check"><input type="checkbox" name="active" value="1" {% if person.active %}checked{% endif %}> <span>활성(재직)</span></label>
+  <p class="help">이름을 바꿔도 특허의 발명자 원문(L열)은 바뀌지 않습니다. 원문과 다르면 재동기화 때 새 사람이 생길 수 있으니 원문도 함께 고치세요.</p>
+  <div class="toolbar mb-0"><span class="grow"></span><button class="btn btn-primary" type="submit">저장</button></div>
+</form>
+{% endcall %}
+
+{% call modal('person-merge', '다른 사람과 병합', footer=false) %}
+<form method="get" action="{{ url_for('people.merge_form') }}">
+  <input type="hidden" name="keep" value="{{ person.id }}">
+  <input type="hidden" name="ids" value="{{ person.id }}">
+  <label class="field"><span>{{ person.name }}(#{{ person.id }})에 합칠 사람</span>
+    <select name="ids" multiple size="10" required>
+      {%- for o in others %}<option value="{{ o.id }}">{{ o.name }} #{{ o.id }}{% if o.dept %} · {{ o.dept }}{% endif %}</option>{% endfor %}
+    </select>
+  </label>
+  <p class="help">다음 화면에서 결과를 미리 보고 확정합니다.</p>
+  <div class="toolbar mb-0"><span class="grow"></span><button class="btn btn-primary" type="submit">미리보기</button></div>
+</form>
+{% endcall %}
+{%- endif %}
+{% endblock %}

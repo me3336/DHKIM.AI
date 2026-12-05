@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "components/macros.html" import status_chip, pagination, empty_state %}
+{% from "components/icons.html" import icon %}
+
+{% block subtitle %}<p class="muted small mt-0">설정 변경은 모두 변경 이력에 기록됩니다.</p>{% endblock %}
+{% block actions %}
+  <a class="btn btn-ghost" href="{{ url_for('history.index', entity='setting') }}">{{ icon('history') }}설정 변경 이력</a>
+{% endblock %}
+
+{% block content %}
+<nav class="tabs" aria-label="관리자 설정 탭">
+  {%- for key, label in tabs %}
+    <a class="tab{% if tab == key %} active{% endif %}" href="{{ url_for('admin.index', tab=key) }}">{{ label }}</a>
+  {%- endfor %}
+</nav>
+
+{% include "admin/_" ~ tab ~ ".html" %}
+{% endblock %}

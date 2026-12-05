@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% set title = '권한이 필요합니다' %}
+{% block page_header %}{% endblock %}
+{% block content %}
+<div class="error-page">
+  <div class="error-code">403</div>
+  <h1>{{ title }}</h1>
+  <p class="muted">{{ message }}</p>
+  <div class="row-gap">
+    <button type="button" class="btn btn-primary" @click="$store.ui.openUnlock('{{ required_role }}')">{{ icon('shield') }}권한 전환</button>
+    <a class="btn" href="{{ url_for('dashboard.index') }}">홈으로</a>
+  </div>
+</div>
+{% endblock %}

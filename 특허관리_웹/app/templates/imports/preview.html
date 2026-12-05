@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% from "components/macros.html" import status_chip, money, empty_state %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/imports.css') }}">{% endblock %}
+{% block breadcrumb %}<div class="breadcrumb"><a href="{{ url_for('imports.index') }}">엑셀 가져오기/내보내기</a> › 미리보기</div>{% endblock %}
+{% block subtitle %}<p><b>{{ summary.filename }}</b> — 아직 DB 에 반영하지 않았습니다. 내용을 확인한 뒤 '적용'을 누르세요.</p>{% endblock %}
+{% block actions %}
+  <form method="post" action="{{ url_for('imports.discard', batch_id=batch.id) }}" class="inline"
+        onsubmit="return confirm('미리보기를 취소하고 올린 파일을 지울까요?')">{{ csrf_field() }}
+    <button class="btn btn-ghost" type="submit">{{ icon('x') }}취소</button>
+  </form>
+{% endblock %}
+
+{% block content %}
+{% set c = summary.counts %}{% set k = summary.checksums %}
+<div class="kpis">
+  <div class="kpi kpi-info"><div class="kpi-label">{{ icon('list') }}특허(가져올 행)</div><div class="kpi-value">{{ c.patents }}<small>건</small></div>
+    <div class="kpi-sub">빈 예비행 {{ c.placeholders }}건 제외</div></div>
+  <div class="kpi"><div class="kpi-label">{{ icon('receipt') }}출원 원장</div><div class="kpi-value">{{ c.ledger_app }}<small>행</small></div>
+    <div class="kpi-sub">합계 {{ k.app_total|won }}원</div></div>
+  <div class="kpi"><div class="kpi-label">{{ icon('receipt') }}등록 원장</div><div class="kpi-value">{{ c.ledger_reg }}<small>행</small></div>
+    <div class="kpi-sub">합계 {{ k.reg_total|won }}원</div></div>
+  <div class="kpi"><div class="kpi-label">{{ icon('users') }}발명자·대리인</div><div class="kpi-value">{{ c.persons }}<small>명</small></div>
+    <div class="kpi-sub">대리인 {{ c.agents }}곳 · 포상 {{ c.rewards }}건</div></div>
+  <div class="kpi {{ 'kpi-warn' if summary.issues.review else 'kpi-good' }}"><div class="kpi-label">{{ icon('alert') }}검토 필요</div>
+    <div class="kpi-value">{{ summary.issues.review }}<small>건</small></div><div class="kpi-sub">자동 정리 {{ summary.issues.auto_fixed }}건</div></div>
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <div class="card-head"><h3>검증</h3><span class="sub">원본 수식 값과 비교</span></div>
+    <div class="card-body">
+      <div class="imp-check">
+        {% if k.master_r_total is none %}
+        <div class="ok">출원 원장 합 <b>{{ k.app_total|won }}원</b>엑셀에 수식 계산값이 저장돼 있지 않아 R열과 비교하지 않았습니다</div>
+        {% else %}{% set same = (k.master_r_total == k.app_total) %}
+        <div class="{{ 'ok' if same else 'ng' }}">출원비용(R열) 합 vs 출원 원장 합
+          <b>{{ k.master_r_total|won }} / {{ k.app_total|won }}</b>{{ '일치' if same else '차이 ' ~ ((k.master_r_total - k.app_total)|won) ~ '원' }}</div>
+        {% endif %}
+        <div class="ok">등록비용(S열){% if k.master_s_total is not none %} 합 <b>{{ k.master_s_total|won }}원</b>{% else %}<b>직접입력 {{ k.override_count }}건</b>{% endif %}직접입력 {{ k.override_count }}건 ({{ k.override_total|won }}원)</div>
+        <div class="ok">합계만 있는 원장 행(2017년 이전 등)<b>출원 {{ k.total_only.APP }} · 등록 {{ k.total_only.REG }}</b>total_only 로 보관</div>
+      </div>
+      <h4 style="margin:16px 0 6px">상태별</h4>
+      <div class="row-gap">{% for s, n in k.status_counts|dictsort(by='value', reverse=true) %}{{ status_chip(s if s != '(빈칸)' else none) }} <b class="num">{{ n }}</b>&nbsp;&nbsp;{% endfor %}</div>
+      <h4 style="margin:12px 0 6px">국가별</h4>
+      <div class="row-gap">{% for s, n in k.country_counts|dictsort(by='value', reverse=true) %}<span class="tag">{{ s }} {{ n }}</span> {% endfor %}</div>
+      <h4 style="margin:12px 0 6px">구분별</h4>
+      <div class="row-gap">{% for s, n in k.kind_counts|dictsort(by='value', reverse=true) %}<span class="tag">{{ s }} {{ n }}</span> {% endfor %}</div>
+    </div>
+  </div>
+
+  <div class="card card-flush">
+    <div class="card-head"><h3>점검 요약</h3><span class="sub">적용 후 '데이터 점검'에서 처리</span></div>
+    <div class="card-body">
+      {% if not summary.issues.by_rule %}
+        {{ empty_state('발견된 문제가 없습니다', icon_name='check') }}
+      {% else %}
+      <div class="rule-list">
+        {% for r in summary.issues.by_rule %}
+          <div class="rule-row" title="{{ r.help }}">
+            <span><span class="sev sev-{{ r.severity }}">{{ '검토' if r.severity == 'review' else '자동' }}</span> {{ r.label }}<span class="code">{{ r.rule_code }} — {{ r.help }}</span></span>
+            <span class="cnt">{{ r.count }}</span>
+          </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="card card-flush">
+  <div class="card-head"><h3>표본 — 특허현황 앞 10행</h3></div>
+  <div class="card-body"><div class="table-wrap"><table class="table compact sample-table">
+    <thead><tr><th>행</th><th>구분</th><th>NO</th><th>상태</th><th>국가</th><th>출원일</th><th>출원번호</th><th>대리인</th><th>발명의명칭</th></tr></thead>
+    <tbody>{% for p in samples.patents %}
+      <tr><td class="muted">{{ p._row }}</td><td>{{ p.kind }}</td><td>{{ p.no }}{% if p.dup_seq %}-{{ p.dup_seq }}{% endif %}</td>
+        <td>{{ status_chip(p.status, small=true) }}</td><td>{{ p.country|dash }}</td><td class="nowrap">{{ p.filed_date|ymd|dash }}</td>
+        <td>{{ p.app_no|dash }}</td><td>{{ p.agent_name|dash }}</td><td title="{{ p.title }}">{{ p.title|dash }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div></div>
+</div>
+
+<div class="grid grid-2" style="margin-top:16px">
+  {% for key, label in (('ledger_app', '출원 원장'), ('ledger_reg', '등록 원장')) %}
+  <div class="card card-flush">
+    <div class="card-head"><h3>표본 — {{ label }} 마지막 5행</h3></div>
+    <div class="card-body"><div class="table-wrap"><table class="table compact sample-table">
+      <thead><tr><th>행</th><th>작성일</th><th>NO</th><th>권리</th><th>대리인</th><th>내용</th><th class="num">합계</th></tr></thead>
+      <tbody>{% for e in samples[key] %}
+        <tr><td class="muted">{{ e._row }}</td><td class="nowrap">{{ e.written_date|ymd|dash }}</td><td>{{ e.no|dash }}</td><td>{{ e.kind|dash }}</td>
+          <td>{{ e.agent_text|dash }}</td><td title="{{ e.content }}">{{ e.content|dash }}</td><td class="num">{{ money(e.total) }}</td></tr>
+      {% else %}<tr><td colspan="7" class="muted center">행 없음</td></tr>{% endfor %}</tbody>
+    </table></div></div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="grid grid-2" style="margin-top:16px">
+  <div class="card card-flush">
+    <div class="card-head"><h3>대리인 {{ samples.agents|length }}곳</h3><span class="sub">업체연락처와 연결된 곳은 ●</span></div>
+    <div class="card-body pad">{% for a in samples.agents %}<span class="tag" title="{{ (a.aliases or [])|join(', ') }}">{{ '● ' if a.has_contact }}{{ a.name }}</span> {% endfor %}</div>
+  </div>
+  <div class="card card-flush">
+    <div class="card-head"><h3>대사 장부 금액</h3></div>
+    <div class="card-body"><table class="table compact">
+      <thead><tr><th>구분</th><th>범위</th><th class="num">장부</th><th class="num">엑셀 경영지원</th></tr></thead>
+      <tbody>{% for r in samples.reconcile %}<tr><td>{{ r.kind }}</td><td>{{ r.scope }}</td><td class="num">{{ money(r.book_amount) }}</td><td class="num">{{ money(r.system_amount) }}</td></tr>
+      {% else %}<tr><td colspan="4" class="muted center">대사 시트를 찾지 못했습니다</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:16px" x-data="{ replace: false, txt: '' }">
+  <div class="card-head"><h3>{{ icon('check') }}적용</h3></div>
+  <form method="post" action="{{ url_for('imports.apply', batch_id=batch.id) }}"
+        onsubmit="return confirm('이 내용으로 DB 에 반영할까요?')">{{ csrf_field() }}
+    <div class="card-body">
+      {% if has_data %}
+        <div class="banner banner-warn" style="border-radius:8px; margin-bottom:12px">{{ icon('alert') }}
+          DB 에 이미 특허 {{ db.patents }}건 · 원장 {{ db.ledger }}행이 있습니다. 최초 가져오기는 빈 DB 에만 할 수 있습니다.
+          계속하려면 <b>기존 데이터 교체</b>를 선택하세요 (자동 백업 후 특허·원장·대리인·발명자·포상·첨부 기록·점검 항목을 모두 지우고 새로 넣습니다).</div>
+        <label class="row-gap"><input type="checkbox" name="replace" value="1" x-model="replace"> 기존 데이터 교체</label>
+        <label class="field" x-show="replace" style="max-width:320px; margin-top:8px">
+          <span>확인을 위해 <b>교체</b> 라고 입력하세요</span>
+          <input type="text" name="confirm_text" x-model="txt" autocomplete="off">
+        </label>
+      {% else %}
+        <p class="muted">DB 가 비어 있습니다. 적용하면 위 내용이 한 번에(단일 트랜잭션) 들어가고, 점검 항목 {{ summary.issues.auto_fixed + summary.issues.review }}건이 '데이터 점검'에 기록됩니다.</p>
+      {% endif %}
+    </div>
+    <div class="card-foot" style="display:flex; gap:8px; justify-content:flex-end">
+      <a class="btn" href="{{ url_for('imports.index') }}">나중에</a>
+      <button class="btn {{ 'btn-danger' if has_data else 'btn-primary' }}" type="submit"
+              {% if has_data %}:disabled="!replace || txt.trim() !== '교체'"{% endif %}>{{ icon('check') }}{{ '교체하여 적용' if has_data else '적용' }}</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

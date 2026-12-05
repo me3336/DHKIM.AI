@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% from "components/macros.html" import status_chip %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/patents.css') }}">
+{% endblock %}
+
+{% block page_header %}
+<div class="page-header pp-header">
+  <div>
+    <h1>특허 목록</h1>
+    <p class="muted small mb-0">조건: {{ filter_desc }} · {{ rows|length }}건 · {{ today|ymd }} 출력{% if role == 'viewer' %} · 비용 제외{% endif %}</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn" href="javascript:history.back()">돌아가기</a>
+    <button class="btn btn-primary" type="button" onclick="window.print()">{{ icon('printer') }}인쇄</button>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="pp-wrap">
+<table class="table pp-table">
+  <thead><tr>{% for f, t in cols %}<th class="pp-{{ f }}">{{ t }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      {% for f, t in cols %}
+        {% if f == 'status' %}<td>{{ status_chip(r.status, small=true) }}</td>
+        {% elif f in ('app_cost', 'reg_cost') %}<td class="right num">{{ r.get(f)|won }}</td>
+        {% else %}<td class="pp-{{ f }}">{{ cell_value(r, f) if cell_value(r, f) is not none else '' }}</td>{% endif %}
+      {% endfor %}
+    </tr>
+  {% endfor %}
+  </tbody>
+  {% set cost_cols = cols|map('first')|select('in', ['app_cost', 'reg_cost'])|list %}
+  {% if cost_cols %}
+  <tfoot><tr>
+    {% for f, t in cols %}
+      {% if loop.first %}<th>합계</th>
+      {% elif f in ('app_cost', 'reg_cost') %}<th class="right num">{{ rows|map(attribute=f)|reject('none')|sum|won }}</th>
+      {% else %}<th></th>{% endif %}
+    {% endfor %}
+  </tr></tfoot>
+  {% endif %}
+</table>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // 인쇄 화면으로 열리면 자동으로 인쇄 대화상자
+  window.addEventListener("load", () => setTimeout(() => window.print(), 300));
+</script>
+{% endblock %}

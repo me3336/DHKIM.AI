@@ -1,0 +1,45 @@
+{#- 시스템 정보 -#}
+{%- from "components/icons.html" import icon -%}
+<div class="grid grid-2">
+  <div class="card">
+    <div class="card-head"><h2>{{ icon('info') }} 접속 주소</h2></div>
+    <div class="card-body" x-data="{ copied: false }">
+      <p class="mt-0">같은 사내망 PC 에서 아래 주소로 접속합니다.</p>
+      <div class="row-gap">
+        <code style="font-size:16px" id="share-url">{{ system.share_url }}</code>
+        <button type="button" class="btn btn-sm"
+                @click="navigator.clipboard && navigator.clipboard.writeText('{{ system.share_url }}').then(() => copied = true)">
+          <span x-show="!copied">복사</span><span x-show="copied">복사됨</span></button>
+      </div>
+      <dl class="dl mt-2">
+        <dt>서버 이름</dt><dd>{{ system.hostname }} <span class="muted small">(http://{{ system.hostname }}:{{ system.port }} 도 가능)</span></dd>
+        <dt>바인딩</dt><dd>{{ system.host }}:{{ system.port }}</dd>
+        <dt>앱 버전</dt><dd>{{ system.app_version }}</dd>
+      </dl>
+      <p class="help">접속이 안 되면 서버 PC 의 Windows 방화벽에서 TCP {{ system.port }} 포트(도메인/개인 프로필)를 허용하세요 — README_운영.md 참고.</p>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>{{ icon('table') }} 데이터베이스</h2></div>
+    <div class="card-body">
+      <dl class="dl">
+        <dt>DB 경로</dt><dd><code>{{ system.db_path }}</code></dd>
+        <dt>크기</dt><dd>{{ (system.db_size / 1048576)|round(2) }} MB <span class="muted small">(WAL 포함)</span></dd>
+        <dt>데이터 폴더</dt><dd><code>{{ system.data_dir }}</code></dd>
+        <dt>스키마 버전</dt><dd>{{ system.schema_version }}</dd>
+        <dt>마이그레이션</dt><dd class="small">{% for v in system.migrations %}{{ v[1] }} <span class="muted">({{ v[2] }})</span><br>{% endfor %}</dd>
+      </dl>
+    </div>
+  </div>
+</div>
+<div class="card">
+  <div class="card-head"><h2>테이블별 건수</h2></div>
+  <div class="card-body">
+    <table class="table compact" style="max-width:520px">
+      <thead><tr><th>테이블</th><th class="num">건수</th></tr></thead>
+      <tbody>
+      {% for name, n in system.counts.items() %}<tr><td><code>{{ name }}</code></td><td class="num">{{ n|won if n is not none else '집계 제외' }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
